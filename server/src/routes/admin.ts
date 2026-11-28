@@ -11,6 +11,7 @@ import * as regs from '../services/registrations';
 import { getSettings, settingsPatchSchema, updateSettings } from '../services/settings';
 import { writeAudit } from '../services/audit';
 import { ApiError } from '../utils/errors';
+import { diagnoseBrasilApi } from '../services/brasilapi';
 
 export const adminRouter = Router();
 adminRouter.use((_req, res, next) => {
@@ -123,6 +124,9 @@ adminRouter.patch('/settings', asyncHandler(async (req, res) => {
   await writeAudit({ entityType: 'settings', action: 'settings.updated', actorType: 'admin', actorAdminId: req.admin!.adminId, actorLabel: req.admin!.email, details: { changed } });
   res.json(await getSettings());
 }));
+
+// ---- Diagnóstico ----
+adminRouter.get('/diagnostics/brasilapi', asyncHandler(async (_req, res) => res.json(await diagnoseBrasilApi())));
 
 // ---- Auditoria ----
 adminRouter.get('/audit-logs', asyncHandler(async (req, res) => {

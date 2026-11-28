@@ -6,7 +6,7 @@ import { isIsoDate } from '../utils/dates';
 export type LookupErrorCode = 'not_found' | 'timeout' | 'rate_limited' | 'unavailable';
 
 export class LookupError extends Error {
-  constructor(public code: LookupErrorCode, message: string) {
+  constructor(public code: LookupErrorCode, message: string, public detail?: string) {
     super(message);
   }
 }
@@ -44,21 +44,54 @@ const str = (v: unknown): string | null => {
   return t ? t : null;
 };
 
-async function fetchJson(url: string): Promise<any> {
+const USER_AGENT = 'prax-comodatos/1.0 (+consulta cadastral)';
+
+async function attempt(url: string): Promise<any> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), config.brasilApiTimeoutMs);
   try {
-    const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json' } });
+    const res = await fetch(url, { signal: controller.signal, headers: { Accept: 'application/json', 'User-Agent': USER_AGENT } });
     if (res.status === 404 || res.status === 400) throw new LookupError('not_found', 'Registro não encontrado');
-    if (res.status === 429) throw new LookupError('rate_limited', 'Limite de consultas da BrasilAPI atingido');
-    if (!res.ok) throw new LookupError('unavailable', `BrasilAPI respondeu ${res.status}`);
+    if (res.status === 429) throw new LookupError('rate_limited', 'Limite de consultas da BrasilAPI atingido', 'HTTP 429');
+    if (!res.ok) throw new LookupError('unavailable', `BrasilAPI respondeu ${res.status}`, `HTTP ${res.status}`);
     return await res.json();
   } catch (err) {
     if (err instanceof LookupError) throw err;
-    if ((err as Error).name === 'AbortError') throw new LookupError('timeout', 'Tempo esgotado na BrasilAPI');
-    throw new LookupError('unavailable', 'BrasilAPI indisponível');
+    const cause = (err as any)?.cause?.code ?? (err as any)?.cause?.message ?? (err as Error).message;
+    if ((err as Error).name === 'AbortError') throw new LookupError('timeout', 'Tempo esgotado na BrasilAPI', 'timeout');
+    throw new LookupError('unavailable', 'BrasilAPI indisponível', String(cause));
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/** Uma nova tentativa para falhas transitórias de rede/timeout; erros definitivos (404, 429) não repetem. */
+async function fetchJson(url: string): Promise<any> {
+  try {
+    return await attempt(url);
+  } catch (err) {
+    if (err instanceof LookupError && (err.code === 'timeout' || (err.code === 'unavailable' && !/^HTTP 4/.test(err.detail ?? '')))) {
+      try {
+        return await attempt(url);
+      } catch (err2) {
+        if (err2 instanceof LookupError) console.error(`[brasilapi] falha (${err2.code}): ${err2.detail ?? err2.message}`);
+        throw err2;
+      }
+    }
+    throw err;
+  }
+}
+
+/** Teste de conectividade usado pelo painel administrativo (CNPJ público de exemplo). */
+export async function diagnoseBrasilApi() {
+  const started = Date.now();
+  const url = `${config.brasilApiBaseUrl}/api/cnpj/v1/00000000000191`;
+  try {
+    const raw = await attempt(url);
+    return { ok: true, ms: Date.now() - started, detail: `HTTP 200 — ${String(raw?.razao_social ?? 'resposta recebida')}` };
+  } catch (err) {
+    const e = err as LookupError;
+    return { ok: false, ms: Date.now() - started, code: e.code, detail: e.detail ?? e.message };
   }
 }
 

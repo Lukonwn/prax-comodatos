@@ -6,6 +6,7 @@ export function SettingsPage() {
   const [s, setS] = useState<AdminSettings | null>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [diag, setDiag] = useState<{ ok: boolean; ms: number; detail: string; code?: string } | 'loading' | null>(null);
   useEffect(() => { api.get<AdminSettings>('/api/admin/settings').then(setS).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
   if (!s) return <p className="text-petroleo/60">{msg?.text ?? 'Carregando…'}</p>;
 
@@ -18,6 +19,7 @@ export function SettingsPage() {
       setS(r); setMsg({ ok: true, text: 'Configurações salvas. As alterações já valem no site, sem novo deploy.' });
     } catch (err) { setMsg({ ok: false, text: (err as Error).message }); } finally { setBusy(false); }
   };
+  const runDiag = async () => { setDiag('loading'); try { setDiag(await api.get('/api/admin/diagnostics/brasilapi')); } catch (e) { setDiag({ ok: false, ms: 0, detail: (e as Error).message }); } };
   const set = (k: keyof AdminSettings, v: string) => setS({ ...s, [k]: v });
 
   return (
@@ -35,6 +37,12 @@ export function SettingsPage() {
           <label className="block"><span className="field-label">Link da Play Store</span><input className="field" type="url" placeholder="https://play.google.com/store/apps/details?id=…" value={s.app_download_url} onChange={(e) => set('app_download_url', e.target.value)} data-testid="app-url" />
             <span className="mt-1 block text-xs text-petroleo/55">Somente HTTPS e domínios permitidos (play.google.com, apps.apple.com).</span></label>
           <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#C58B55]" checked={s.app_download_enabled === 'true'} onChange={(e) => set('app_download_enabled', String(e.target.checked))} data-testid="app-enabled" /> Exibir o botão na tela de aprovação</label>
+        </section>
+        <section className="card space-y-3 p-6">
+          <h2 className="text-lg font-bold">Diagnóstico da consulta de CNPJ/CEP</h2>
+          <p className="text-sm text-petroleo/70">Testa se o servidor consegue falar com a BrasilAPI. Se falhar, o cadastro continua funcionando, mas sem preenchimento automático.</p>
+          <button type="button" className="btn-outline" onClick={runDiag} disabled={diag === 'loading'} data-testid="diag-brasilapi">{diag === 'loading' ? 'Testando…' : 'Testar conexão com a BrasilAPI'}</button>
+          {diag && diag !== 'loading' && <p role="status" data-testid="diag-result" className={`rounded-prax px-4 py-3 text-sm font-medium ${diag.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>{diag.ok ? 'Conectado' : 'Falhou'} em {diag.ms} ms — {diag.detail}</p>}
         </section>
         {msg && <p role="status" className={`rounded-prax px-4 py-3 text-sm font-medium ${msg.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-800'}`}>{msg.text}</p>}
         <button className="btn-primary" disabled={busy} data-testid="save-settings">{busy ? 'Salvando…' : 'Salvar configurações'}</button>

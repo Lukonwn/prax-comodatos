@@ -23,7 +23,7 @@ export const config = {
   adminBootstrapEmail: process.env.ADMIN_BOOTSTRAP_EMAIL?.trim() ?? '',
   adminBootstrapPassword: process.env.ADMIN_BOOTSTRAP_PASSWORD ?? '',
   brasilApiBaseUrl: (process.env.BRASILAPI_BASE_URL ?? 'https://brasilapi.com.br').replace(/\/+$/, ''),
-  brasilApiTimeoutMs: num(process.env.BRASILAPI_TIMEOUT_MS, 6000),
+  brasilApiTimeoutMs: num(process.env.BRASILAPI_TIMEOUT_MS, 10000),
   sessionTtlHours: 8,
   allowedAppHosts: (process.env.APP_DOWNLOAD_ALLOWED_HOSTS ?? 'play.google.com,apps.apple.com')
     .split(',')

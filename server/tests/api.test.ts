@@ -383,6 +383,15 @@ describe('painel administrativo', () => {
     const used = await agent.delete(`/api/admin/equipment/${equipmentIds[0]}`).set('x-csrf-token', csrf);
     expect(used.body.result).toBe('deactivated');
   });
+  it('diagnóstico da BrasilAPI exige login e informa o resultado', async () => {
+    expect((await request(app).get('/api/admin/diagnostics/brasilapi')).status).toBe(401);
+    fakeCnpj.set('00000000000191', company(9000));
+    const r = await agent.get('/api/admin/diagnostics/brasilapi');
+    expect(r.body).toMatchObject({ ok: true });
+    fakeCnpj.delete('00000000000191');
+    const bad = await agent.get('/api/admin/diagnostics/brasilapi');
+    expect(bad.body.ok).toBe(false);
+  });
   it('logout encerra a sessão', async () => {
     expect((await agent.post('/api/admin/auth/logout').set('x-csrf-token', csrf)).status).toBe(200);
     expect((await agent.get('/api/admin/dashboard')).status).toBe(401);
