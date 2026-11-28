@@ -6,6 +6,7 @@ import { ResultView } from './ResultView';
 import { Photo } from '../Photo';
 import { Field } from '../form/Field';
 import { Spinner } from '../ui/Spinner';
+import { track } from '../../services/tracking';
 import { equipmentSources } from '../../utils/photos';
 import { api, ApiRequestError } from '../../services/api';
 import { useEquipment } from '../../hooks/useEquipment';
@@ -78,6 +79,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
   const bodyRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [step, result]);
+  useEffect(() => { if (open) track('form_open'); }, [open]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
     if (k === 'equipmentIds') setSelected(v as number[]);
@@ -138,6 +140,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
     const e = validate(step, form);
     setErrors(e);
     if (Object.keys(e).length) return;
+    track(`form_step${step + 1}_next`);
     setStep((s) => s + 1);
   };
 
@@ -153,6 +156,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
       const r = await api.post<{ protocol: string; status: RegistrationStatus }>('/api/registrations', {
         ...form, alreadyOpen: form.alreadyOpen === true, cnpj: form.cnpj.replace(/[^0-9A-Z]/g, ''),
       });
+      track('form_submit_success', { once: r.protocol, params: { num_items: selectedIds.length } });
       setResult(r);
       setForm(EMPTY);
       setSelected([]);
@@ -180,8 +184,10 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
   };
 
   const close = () => { if (analyzing) return; onClose(); if (result) setResult(null); };
-  const toggleEquipment = (id: number) =>
+  const toggleEquipment = (id: number) => {
+    if (!form.equipmentIds.includes(id)) track('form_equipment_toggle');
     set('equipmentIds', form.equipmentIds.includes(id) ? form.equipmentIds.filter((x) => x !== id) : [...form.equipmentIds, id]);
+  };
   const selected = items.filter((i) => form.equipmentIds.includes(i.id));
   const catLabel = (slug: string) => categories.find((c) => c.slug === slug)?.label ?? slug;
 
@@ -197,7 +203,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
                 <p className="eyebrow">Etapa {step + 1} de {STEPS.length}</p>
                 <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">{STEPS[step]}</h2>
               </div>
-              <button type="button" onClick={close} aria-label="Fechar formulário" className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:scale-95"><Icon name="x" size={24} /></button>
+              <button type="button" onClick={close} data-track="form_close" aria-label="Fechar formulário" className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:scale-95"><Icon name="x" size={24} /></button>
             </div>
             <div className="mt-4" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="Progresso do cadastro">
               <div className="h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-cobre transition-[width] duration-500 ease-out" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} data-testid="progress-bar" /></div>
@@ -326,13 +332,13 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
           </div>
 
           <footer className="flex items-center gap-3 border-t border-petroleo/10 bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-4">
-            <button type="button" className="btn-outline shrink-0 !px-4" onClick={() => (step === 0 ? close() : setStep(step - 1))} disabled={submitting} aria-label={step === 0 ? 'Cancelar' : 'Voltar'}>
+            <button type="button" className="btn-outline shrink-0 !px-4" data-track={step === 0 ? 'form_close' : 'form_back'} onClick={() => (step === 0 ? close() : setStep(step - 1))} disabled={submitting} aria-label={step === 0 ? 'Cancelar' : 'Voltar'}>
               <Icon name="arrowLeft" size={18} /><span className="hidden min-[400px]:inline">{step === 0 ? 'Cancelar' : 'Voltar'}</span>
             </button>
             {step < STEPS.length - 1 ? (
               <button type="submit" className="btn-primary flex-1 py-3.5" data-testid="next-step">Continuar <Icon name="arrowRight" size={18} /></button>
             ) : (
-              <button type="submit" className="btn-primary flex-1 py-3.5" disabled={submitting} data-testid="submit-registration">
+              <button type="submit" className="btn-primary flex-1 py-3.5" disabled={submitting} data-track="form_submit_click" data-testid="submit-registration">
                 {submitting ? <><Spinner /> Enviando…</> : <>Finalizar cadastro{form.equipmentIds.length ? ` (${form.equipmentIds.length})` : ''}</>}
               </button>
             )}

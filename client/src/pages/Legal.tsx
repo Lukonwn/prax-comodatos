@@ -24,7 +24,8 @@ export function Privacy() {
         <li>Analisar a solicitação e a elegibilidade cadastral (execução de procedimentos preliminares a contrato e legítimo interesse);</li>
         <li>Entrar em contato com você sobre a solicitação (procedimentos preliminares a contrato);</li>
         <li>Manter registros de auditoria das decisões tomadas (legítimo interesse e cumprimento de obrigação legal ou regulatória, quando aplicável);</li>
-        <li>Garantir a segurança da plataforma e prevenir fraudes (legítimo interesse).</li>
+        <li>Garantir a segurança da plataforma e prevenir fraudes (legítimo interesse);</li>
+        <li>Medir e otimizar campanhas de anúncios, quando você aceitar os cookies de publicidade (consentimento).</li>
       </ul>
       <h2>3. Decisões automatizadas</h2>
       <p>Solicitações podem ser aprovadas automaticamente quando o CNPJ consta como ativo e possui tempo mínimo de existência. A situação cadastral é obtida de fonte pública e pode apresentar defasagem em relação à Receita Federal. Nenhuma solicitação é recusada automaticamente: os demais casos seguem para análise humana. Você pode solicitar a revisão de qualquer decisão.</p>
@@ -35,7 +36,7 @@ export function Privacy() {
       <h2>6. Seus direitos</h2>
       <p>Você pode solicitar confirmação de tratamento, acesso, correção, anonimização, portabilidade, eliminação, informação sobre compartilhamento e revogação do consentimento, conforme o art. 18 da LGPD, pelos canais de atendimento divulgados neste site, informando o número de protocolo.</p>
       <h2>7. Cookies</h2>
-      <p>O site público não utiliza cookies de rastreamento ou publicidade. Cookies estritamente necessários são usados apenas na área administrativa para manter a sessão autenticada.</p>
+      <p>Cookies estritamente necessários são usados apenas na área administrativa para manter a sessão autenticada. Quando a PRAX ativa campanhas de anúncios, o site pode usar o Pixel da Meta (Facebook/Instagram) e o Pixel do TikTok para medir a eficácia dos anúncios e eventos como cliques em botões e envio do cadastro. Esses pixels só são carregados <strong>se você aceitar</strong> no aviso de cookies; você pode recusar e reabrir a escolha a qualquer momento em “Preferências de cookies”, no rodapé. Os eventos enviados não incluem seu CNPJ, e-mail ou telefone. As plataformas tratam os dados conforme suas próprias políticas.</p>
       <h2>8. Alterações</h2>
       <p>Podemos atualizar esta política. A data da última atualização estará sempre indicada nesta página.</p>
     </Page>

@@ -20,10 +20,11 @@ export function createApp() {
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          'img-src': ["'self'", 'data:', 'blob:'],
-          'script-src': ["'self'"],
+          // Domínios dos pixels de anúncios (Meta e TikTok). Os scripts só são carregados se o administrador ativar o pixel e o visitante consentir.
+          'img-src': ["'self'", 'data:', 'blob:', 'https://www.facebook.com', 'https://*.facebook.com', 'https://analytics.tiktok.com', 'https://*.tiktok.com'],
+          'script-src': ["'self'", 'https://connect.facebook.net', 'https://analytics.tiktok.com'],
           'style-src': ["'self'", "'unsafe-inline'"],
-          'connect-src': ["'self'"],
+          'connect-src': ["'self'", 'https://www.facebook.com', 'https://*.facebook.com', 'https://connect.facebook.net', 'https://analytics.tiktok.com', 'https://*.tiktok.com', 'https://*.tiktokw.us'],
           'frame-ancestors': ["'none'"],
         },
       },

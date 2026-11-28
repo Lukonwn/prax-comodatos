@@ -12,6 +12,8 @@ import { getSettings, settingsPatchSchema, updateSettings } from '../services/se
 import { writeAudit } from '../services/audit';
 import { ApiError } from '../utils/errors';
 import { diagnoseBrasilApi } from '../services/brasilapi';
+import { getTracking, saveTracking, trackingSchema, validateTracking } from '../services/tracking';
+import { META_STANDARD_EVENTS, TIKTOK_STANDARD_EVENTS, TRACKING_GROUPS, TRACKING_TRIGGERS } from '../utils/trackingTriggers';
 
 export const adminRouter = Router();
 adminRouter.use((_req, res, next) => {
@@ -123,6 +125,20 @@ adminRouter.patch('/settings', asyncHandler(async (req, res) => {
   const { changed } = await updateSettings(patch, req.admin!.adminId);
   await writeAudit({ entityType: 'settings', action: 'settings.updated', actorType: 'admin', actorAdminId: req.admin!.adminId, actorLabel: req.admin!.email, details: { changed } });
   res.json(await getSettings());
+}));
+
+// ---- Pixels de anúncios (Meta Ads / TikTok Ads) ----
+adminRouter.get('/tracking', asyncHandler(async (_req, res) => {
+  res.json({ config: await getTracking(), triggers: TRACKING_TRIGGERS, groups: TRACKING_GROUPS, events: { meta: META_STANDARD_EVENTS, tiktok: TIKTOK_STANDARD_EVENTS } });
+}));
+
+adminRouter.put('/tracking', asyncHandler(async (req, res) => {
+  const cfg = validateTracking(trackingSchema.parse(req.body));
+  await saveTracking(cfg, req.admin!.adminId);
+  const active = Object.entries(cfg.triggers).filter(([, t]) => t.enabled).map(([k]) => k);
+  await writeAudit({ entityType: 'settings', action: 'tracking.updated', actorType: 'admin', actorAdminId: req.admin!.adminId, actorLabel: req.admin!.email,
+    details: { meta: cfg.meta.enabled, tiktok: cfg.tiktok.enabled, requireConsent: cfg.requireConsent, triggers: active } });
+  res.json({ config: await getTracking() });
 }));
 
 // ---- Diagnóstico ----

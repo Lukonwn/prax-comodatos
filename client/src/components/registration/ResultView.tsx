@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Icon } from '../Icon';
 import { usePublicConfig } from '../../contexts/ConfigContext';
+import { track } from '../../services/tracking';
 import type { RegistrationStatus } from '../../types';
 
 interface Props {
@@ -28,6 +29,12 @@ export function ResultView({ status, protocol, onClose, analyze, onBusyChange }:
   const [elapsed, setElapsed] = useState(0);
   const [done, setDone] = useState(!shouldAnalyze || total === 0);
 
+  useEffect(() => { if (analyze && shouldAnalyze) track('result_analysis_started', { once: protocol }); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    // conversões de resultado só contam logo após o envio (não ao consultar o protocolo depois)
+    if (!analyze || !done) return;
+    track(approved ? 'result_approved' : rejected ? 'result_rejected' : 'result_pending', { once: protocol });
+  }, [done]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (done) { onBusyChange?.(false); return; }
     onBusyChange?.(true);
@@ -103,7 +110,7 @@ export function ResultView({ status, protocol, onClose, analyze, onBusyChange }:
           {dl.enabled && dl.url ? (
             <>
               <p className="mx-auto max-w-md text-sm text-petroleo/80">Baixe o aplicativo para dar continuidade ao seu atendimento.</p>
-              <a href={dl.url} target="_blank" rel="noopener noreferrer" className="btn-primary" data-testid="download-app" data-kind={dl.kind ?? undefined}>
+              <a href={dl.url} target="_blank" rel="noopener noreferrer" className="btn-primary" data-track="download_app_click" data-testid="download-app" data-kind={dl.kind ?? undefined}>
                 <Icon name="download" size={20} /> Baixar aplicativo
               </a>
               {dl.kind === 'apk' && (
@@ -124,7 +131,7 @@ export function ResultView({ status, protocol, onClose, analyze, onBusyChange }:
         </p>
       )}
 
-      {onClose && <button type="button" onClick={onClose} className="btn-outline mt-8">Fechar</button>}
+      {onClose && <button type="button" onClick={onClose} data-track="result_close" className="btn-outline mt-8">Fechar</button>}
     </div>
   );
 }

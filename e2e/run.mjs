@@ -19,12 +19,13 @@ const check = (name, ok, extra = '') => { results.push({ name, ok }); console.lo
 function digit(base) { let w = 2, s = 0; for (let i = base.length - 1; i >= 0; i--) { s += (base.charCodeAt(i) - 48) * w; w = w === 9 ? 2 : w + 1; } const r = s % 11; return r < 2 ? 0 : 11 - r; }
 const cnpj = (b) => { const d1 = digit(b); return `${b}${d1}${digit(b + d1)}`; };
 const daysAgo = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n - 1); return d.toISOString().slice(0, 10); }; // margem p/ fuso
-const C = { ok: cnpj('E2E000000001'), novo: cnpj('E2E000000002'), susp: cnpj('E2E000000003'), off: cnpj('E2E000000004'), mob: cnpj('E2E000000005') };
+const C = { ok: cnpj('E2E000000001'), novo: cnpj('E2E000000002'), susp: cnpj('E2E000000003'), off: cnpj('E2E000000004'), mob: cnpj('E2E000000005'), trk: cnpj('E2E000000006') };
 const fakeData = {
   [C.ok]: { days: 90, sit: 'ATIVA', name: 'Mercado Central E2E' },
   [C.novo]: { days: 10, sit: 'ATIVA', name: 'Bar Novo E2E' },
   [C.susp]: { days: 900, sit: 'SUSPENSA', name: 'Distribuidora Suspensa E2E' },
   [C.mob]: { days: 120, sit: 'ATIVA', name: 'Conveniência Mobile E2E' },
+  [C.trk]: { days: 100, sit: 'ATIVA', name: 'Mercado Pixel E2E' },
 };
 
 const fake = http.createServer((req, res) => {
@@ -277,10 +278,106 @@ try {
   await m.screenshot({ path: `${SHOTS}/15-menu-mobile.png` });
   await m.getByRole('button', { name: 'Solicitar comodato' }).last().click();
   await m.getByPlaceholder('00.000.000/0000-00').waitFor();
-  const wOverflow = await m.evaluate(() => { const d = document.querySelector('[role=dialog]'); return d.scrollWidth - d.clientWidth; });
+  const wOverflow = await m.evaluate(() => { const d = document.querySelector('[role=dialog][aria-modal=true]'); return d.scrollWidth - d.clientWidth; });
   check('Mobile: wizard sem rolagem horizontal', wOverflow <= 1, `overflow=${wOverflow}`);
   await m.screenshot({ path: `${SHOTS}/16-wizard-mobile.png` });
   await mctx.close();
+
+  // ---------- Pixels de anúncios (Meta / TikTok) ----------
+  await page.goto(`${BASE}/admin/pixels`);
+  await page.getByTestId('meta-pixel-id').waitFor();
+  const nTriggers = await page.locator('[data-testid^="trigger-"][data-testid$="-enabled"]').count();
+  check(`Pixels: painel lista todos os gatilhos de botões/etapas (${nTriggers})`, nTriggers >= 25, String(nTriggers));
+  await page.getByTestId('meta-pixel-id').fill('abc');
+  await page.getByTestId('meta-enabled').check(); await page.getByTestId('save-tracking').click();
+  await page.getByTestId('tracking-msg').waitFor();
+  check('Pixels: ID inválido da Meta é rejeitado', /inválido/.test(await page.getByTestId('tracking-msg').innerText()));
+  await page.getByTestId('meta-pixel-id').fill('123456789012345');
+  await page.getByTestId('tiktok-pixel-id').fill('C1234567890ABCDEFGHI'); await page.getByTestId('tiktok-enabled').check();
+  await page.getByTestId('apply-suggestion').click();
+  for (const k of ['cta_hero', 'form_open', 'form_step1_next', 'product_select', 'form_submit_click']) await page.getByTestId(`trigger-${k}-enabled`).check();
+  await page.getByTestId('trigger-form_open-meta').selectOption('__custom__');
+  await page.getByTestId('trigger-form_open-meta-custom').fill('AbriuFormulario');
+  await page.getByTestId('trigger-form_open-tiktok').selectOption('');
+  await page.screenshot({ path: `${SHOTS}/40-admin-pixels.png`, fullPage: true });
+  await page.getByTestId('save-tracking').click();
+  await page.waitForFunction(() => /Configuração salva/.test(document.querySelector('[data-testid=tracking-msg]')?.textContent ?? ''));
+  check('Pixels: configuração salva pelo painel', true);
+  await page.reload(); await page.getByTestId('meta-pixel-id').waitFor();
+  check('Pixels: configuração persiste após recarregar', (await page.getByTestId('meta-pixel-id').inputValue()) === '123456789012345' && await page.getByTestId('trigger-cta_hero-enabled').isChecked() && await page.getByTestId('trigger-form_open-meta-custom').inputValue() === 'AbriuFormulario' && !(await page.getByTestId('trigger-cta_final-enabled').isChecked()));
+  check('Pixels: config pública só expõe gatilhos ativos', await (async () => { const t = (await (await fetch(`${BASE}/api/config/public`)).json()).tracking; return !!t && !!t.triggers.cta_hero && !t.triggers.cta_final && t.triggers.form_open.meta === 'AbriuFormulario' && !t.triggers.form_open.tiktok; })());
+
+  const stubPixels = (c) => c.route(/connect\.facebook\.net|analytics\.tiktok\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: '/* stub do pixel */' }));
+  const fb = (pg) => pg.evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.from(a)));
+  const tt = (pg) => pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)));
+  // — visitante que RECUSA
+  {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
+    const reqs = []; c.on('request', (r) => { if (/facebook|tiktok/.test(r.url())) reqs.push(r.url()); });
+    const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message)); pg.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+    await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor();
+    check('Consentimento: banner aparece e nada é carregado antes da escolha', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0);
+    await pg.getByTestId('consent-deny').click(); await pg.getByTestId('hero-cta').click(); await pg.waitForTimeout(300);
+    check('Consentimento: ao recusar, nenhum pixel é carregado nem evento enviado', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0 && (await pg.evaluate(() => typeof window.ttq)) === 'undefined');
+    await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForSelector('[data-testid=catalog] li');
+    check('Consentimento: a recusa fica salva (sem banner após recarregar)', (await pg.getByTestId('consent-banner').count()) === 0);
+    await pg.getByRole('button', { name: 'Preferências de cookies' }).click();
+    check('Consentimento: "Preferências de cookies" reabre a escolha', await pg.getByTestId('consent-banner').isVisible());
+    await c.close();
+  }
+  // — visitante que ACEITA: fluxo completo com eventos
+  {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
+    await c.addInitScript(() => { window.__PRAX_ANALYSIS_SECONDS = 1; });
+    const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message)); pg.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
+    await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor();
+    await pg.getByTestId('consent-accept').click(); await pg.waitForFunction(() => window.fbq && window.ttq);
+    let q = await fb(pg);
+    check('Pixels: Meta inicializa com o ID configurado e envia PageView', q.some((a) => a[0] === 'init' && a[1] === '123456789012345') && q.some((a) => a[0] === 'track' && a[1] === 'PageView'));
+    check('Pixels: TikTok inicializa e envia page', (await tt(pg)).some((a) => a[0] === 'page'));
+    check('Pixels: scripts oficiais solicitados (e permitidos pela CSP)', await pg.evaluate(() => [...document.scripts].some((s) => s.src.includes('connect.facebook.net/en_US/fbevents.js')) && [...document.scripts].some((s) => s.src.includes('analytics.tiktok.com/i18n/pixel/events.js?sdkid=C1234567890ABCDEFGHI'))));
+    const countName = async (name) => (await fb(pg)).filter((a) => (a[0] === 'track' || a[0] === 'trackCustom') && a[2]?.content_name === name).length;
+    await pg.getByTestId(/^card-select-/).first().click(); await pg.getByTestId(/^card-select-/).first().click(); await pg.getByTestId(/^card-select-/).first().click();
+    check('Gatilho: "Selecionar" dispara só ao selecionar (2 seleções, 1 remoção = 2 eventos)', (await countName('product_select')) === 2, String(await countName('product_select')));
+    await pg.getByTestId('final-cta').scrollIntoViewIfNeeded(); // gatilho desligado
+    await pg.getByTestId('final-cta').click(); await pg.waitForTimeout(250);
+    check('Gatilho desligado (cta_final) não dispara evento', (await countName('cta_final')) === 0);
+    check('Gatilho ativo (form_open) usa o evento personalizado configurado', (await fb(pg)).some((a) => a[0] === 'trackCustom' && a[1] === 'AbriuFormulario'));
+    check('Gatilho ativo na Meta e sem evento no TikTok (form_open) respeita a escolha', !(await tt(pg)).some((a) => a[0] === 'track' && a[2]?.content_name === 'form_open'));
+    await pg.keyboard.press('Escape');
+    await pg.getByTestId('hero-cta').click();
+    check('Gatilho: botão do hero dispara Lead (Meta) e ClickButton (TikTok)', (await countName('cta_hero')) === 1 && (await tt(pg)).some((a) => a[0] === 'track' && a[1] === 'ClickButton' && a[2]?.content_name === 'cta_hero'));
+    await pg.keyboard.press('Escape');
+    await fillWizard(pg, { cnpjValue: C.trk, expectPrefill: 'Mercado Pixel E2E' });
+    check('Gatilho: avanço da etapa 1 dispara só quando válido', (await countName('form_step1_next')) >= 1);
+    await pg.locator('input[type=checkbox]').last().check();
+    await pg.getByTestId('submit-registration').click();
+    await pg.getByTestId('result-approved_automatic').waitFor({ timeout: 20000 });
+    await pg.waitForTimeout(300);
+    const submitClicks = await countName('form_submit_click'); const success = await countName('form_submit_success'); const approved = await countName('result_approved');
+    check('Gatilho: "Finalizar cadastro" (clique) disparou 1x', submitClicks === 1, String(submitClicks));
+    check('Conversão: cadastro enviado → Lead (Meta) e SubmitForm (TikTok)', success === 1 && (await fb(pg)).some((a) => a[1] === 'Lead' && a[2]?.content_name === 'form_submit_success') && (await tt(pg)).some((a) => a[1] === 'SubmitForm' && a[2]?.content_name === 'form_submit_success'));
+    check('Conversão: aprovado → CompleteRegistration nas duas plataformas (1x)', approved === 1 && (await tt(pg)).some((a) => a[1] === 'CompleteRegistration' && a[2]?.content_name === 'result_approved'));
+    const pop = pg.waitForEvent('popup', { timeout: 3000 }).catch(() => null);
+    await pg.getByTestId('download-app').click(); await pop;
+    check('Conversão: clique em "Baixar aplicativo" → Contact (Meta) e Download (TikTok)', (await fb(pg)).some((a) => a[1] === 'Contact' && a[2]?.content_name === 'download_app_click') && (await tt(pg)).some((a) => a[1] === 'Download' && a[2]?.content_name === 'download_app_click'));
+    const piiLeak = JSON.stringify([await fb(pg), await tt(pg)]);
+    check('Privacidade: eventos não carregam CNPJ, e-mail nem telefone', !/contato@|E2E0000|1998765|@e2e/.test(piiLeak));
+    check('Pixels: sem erros de JavaScript/CSP', errs.length === 0, errs.join(' | '));
+    await pg.reload(); await pg.waitForFunction(() => window.fbq);
+    check('Consentimento: aceite fica salvo (pixels carregam direto após recarregar)', (await pg.getByTestId('consent-banner').count()) === 0);
+    await c.close();
+  }
+  // — celular: banner não pode ficar atrás da barra inferior
+  {
+    const c = await browser.newContext({ viewport: { width: 375, height: 760 }, isMobile: true, hasTouch: true }); await stubPixels(c);
+    const pg = await c.newPage(); await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor(); await pg.waitForTimeout(500);
+    const gap = await pg.evaluate(() => document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect().top - document.querySelector('[data-testid=consent-banner]').getBoundingClientRect().bottom);
+    check('Mobile: aviso de cookies fica acima da barra inferior', gap >= -1, String(gap));
+    check('Mobile: aviso de cookies sem rolagem horizontal', (await pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)) <= 1);
+    await pg.screenshot({ path: `${SHOTS}/41-consentimento-mobile.png` });
+    await c.close();
+  }
 
   // ---------- Matriz de larguras (mobile first) ----------
   const hOverflow = (pg) => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
@@ -336,7 +433,7 @@ try {
     await pg.getByTestId('product-detail').waitFor();
     check(`[${w}px] Detalhe do produto abre sem rolagem horizontal`, (await hOverflow(pg)) <= 1);
     await pg.waitForTimeout(600);
-    const dlg = await pg.locator('[role=dialog]').boundingBox();
+    const dlg = await pg.locator('[role=dialog][aria-modal=true]').boundingBox();
     check(`[${w}px] Detalhe do produto ocupa a tela (modal por cima de tudo)`, !!dlg && dlg.width >= Math.min(w, 560) - 2 && dlg.y + dlg.height <= (w < 768 ? 800 : 900) + 1);
     if (w === 390 || w === 1440) await pg.screenshot({ path: `${SHOTS}/21-detalhe-${w}.png` });
     await pg.keyboard.press('Escape');
@@ -434,7 +531,7 @@ try {
     check(`[admin ${w}px] ${w >= 1536 ? 'Tabela' : 'Cartões'} na lista de cadastros`, w >= 1536 ? tableVisible : cardsVisible);
     if (w >= 1536) check(`[admin ${w}px] Tabela cabe na largura (sem rolagem interna)`, await a.getByTestId('registrations-table').evaluate((t) => t.parentElement.scrollWidth <= t.parentElement.clientWidth + 1));
     if (w !== 768) await a.screenshot({ path: `${SHOTS}/31-admin-cadastros-${w}.png` });
-    for (const path of ['/admin/equipamentos', '/admin/configuracoes', '/admin/auditoria']) {
+    for (const path of ['/admin/equipamentos', '/admin/configuracoes', '/admin/pixels', '/admin/auditoria']) {
       await a.goto(`${BASE}${path}`); await a.waitForTimeout(500);
       check(`[admin ${w}px] ${path} sem rolagem horizontal`, (await hOverflow(a)) <= 1, `overflow=${await hOverflow(a)}`);
     }

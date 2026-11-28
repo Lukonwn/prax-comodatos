@@ -96,6 +96,15 @@ Admin (sessão + CSRF): `POST /api/admin/auth/login` · `POST /api/admin/auth/lo
 
 `GET /api/cnpj/:cnpj` devolve apenas o necessário para pré-preencher (nome e endereço), nunca a situação cadastral.
 
+## Pixels de anúncios (Meta Ads e TikTok Ads)
+
+Painel → **Pixels de anúncios**: informe o ID do Pixel da Meta e/ou do TikTok, ative a plataforma e marque, em uma lista com todos os botões e etapas do site/cadastro (29 gatilhos, ex.: "Solicitar comodato" do hero, "Finalizar cadastro", "Cadastro enviado com sucesso", "Cadastro aprovado", "Baixar aplicativo"), quais disparam evento e com qual nome (padrões de cada plataforma ou personalizado). A configuração fica em `settings` (`tracking_config`), vale sem novo deploy e é auditada.
+
+- Os pixels só carregam com plataforma ativa **e**, por padrão, depois do "Aceitar" no aviso de cookies (opção desmarcável no painel; a política de privacidade já descreve o uso). Os eventos não levam CNPJ, e-mail nem telefone.
+- Botões usam `data-track="chave"` (delegação de clique em `client/src/services/tracking.ts`); momentos sem botão (formulário aberto, cadastro enviado, tela de resultado) chamam `track()` direto. O registro dos gatilhos está em `server/src/utils/trackingTriggers.ts`: para criar um novo, adicione ali e use `data-track`/`track()`.
+- A CSP (`server/src/app.ts`) libera os domínios de script/conexão da Meta e do TikTok.
+- Rotas: `GET|PUT /api/admin/tracking`; a parte pública vai em `GET /api/config/public` (`tracking`).
+
 ## Segurança e LGPD
 
 Helmet + CSP restritiva · senhas com scrypt · sessão opaca (hash SHA-256 no banco) em cookie `HttpOnly`/`SameSite=Lax`/`Secure` (produção) · token CSRF por sessão em mutações administrativas · rate limiting (login, consultas, cadastro, protocolo, geral) · validação com Zod · SQL parametrizado (ordenação por whitelist) · upload validado por assinatura real do arquivo (PNG/JPG/WebP, ≤ 2 MB; SVG recusado) · logs sem dados pessoais · consentimento registrado (`consent_at`) · páginas de Privacidade e Termos.

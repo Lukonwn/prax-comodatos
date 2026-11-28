@@ -417,6 +417,47 @@ describe('painel administrativo', () => {
     const bad = await agent.get('/api/admin/diagnostics/brasilapi');
     expect(bad.body.ok).toBe(false);
   });
+  it('pixels de anúncios: validação, gravação, filtro público e auditoria', async () => {
+    const put = (b: any) => agent.put('/api/admin/tracking').set('x-csrf-token', csrf).send(b);
+    const base = { requireConsent: true, meta: { enabled: false, pixelId: '' }, tiktok: { enabled: false, pixelId: '' }, triggers: {} };
+    expect((await request(app).get('/api/admin/tracking')).status).toBe(401);
+    expect((await agent.put('/api/admin/tracking').send(base)).status).toBe(403); // sem CSRF
+    const info = await agent.get('/api/admin/tracking');
+    expect(info.body.triggers.length).toBeGreaterThanOrEqual(25);
+    expect(new Set(info.body.triggers.map((t: any) => t.key)).size).toBe(info.body.triggers.length);
+    expect(info.body.triggers.map((t: any) => t.key)).toEqual(expect.arrayContaining(['cta_hero', 'form_submit_click', 'form_submit_success', 'download_app_click', 'result_approved']));
+    expect((await request(app).get('/api/config/public')).body.tracking).toBeNull();
+    // validações
+    expect((await put({ ...base, meta: { enabled: true, pixelId: '' } })).status).toBe(400);
+    expect((await put({ ...base, meta: { enabled: true, pixelId: 'abc' } })).status).toBe(400);
+    expect((await put({ ...base, tiktok: { enabled: true, pixelId: '<script>' } })).status).toBe(400);
+    expect((await put({ ...base, triggers: { nao_existe: { enabled: true, meta: 'Lead', tiktok: '' } } })).status).toBe(400);
+    expect((await put({ ...base, triggers: { cta_hero: { enabled: true, meta: 'Lead"); alert(1);//', tiktok: '' } } })).status).toBe(400);
+    expect((await put({ ...base, triggers: { cta_hero: { enabled: true, meta: '', tiktok: '' } } })).status).toBe(400);
+    // grava
+    const cfg = {
+      requireConsent: true, meta: { enabled: true, pixelId: '123456789012345' }, tiktok: { enabled: false, pixelId: 'C1234567890ABCDEFGHI' },
+      triggers: { form_submit_success: { enabled: true, meta: 'Lead', tiktok: 'SubmitForm' }, cta_hero: { enabled: true, meta: 'Contact', tiktok: 'ClickButton' }, cta_final: { enabled: false, meta: 'Lead', tiktok: '' }, result_approved: { enabled: true, meta: '', tiktok: 'CompleteRegistration' } },
+    };
+    expect((await put(cfg)).status).toBe(200);
+    const pub = (await request(app).get('/api/config/public')).body.tracking;
+    expect(pub.meta).toEqual({ pixelId: '123456789012345' });
+    expect(pub.tiktok).toBeNull(); // plataforma desligada: não aparece nem seus eventos
+    expect(pub.triggers).toEqual({ form_submit_success: { meta: 'Lead' }, cta_hero: { meta: 'Contact' } }); // cta_final desligado; result_approved só tinha TikTok
+    expect(pub.requireConsent).toBe(true);
+    expect(JSON.stringify(pub)).not.toContain('C1234567890ABCDEFGHI');
+    // liga TikTok e desliga consentimento
+    expect((await put({ ...cfg, requireConsent: false, tiktok: { enabled: true, pixelId: 'C1234567890ABCDEFGHI' } })).status).toBe(200);
+    const pub2 = (await request(app).get('/api/config/public')).body.tracking;
+    expect(pub2.tiktok).toEqual({ pixelId: 'C1234567890ABCDEFGHI' });
+    expect(pub2.triggers.result_approved).toEqual({ tiktok: 'CompleteRegistration' });
+    expect(pub2.requireConsent).toBe(false);
+    const logs = (await agent.get('/api/admin/audit-logs?pageSize=100')).body.items;
+    expect(logs.some((l: any) => l.action === 'tracking.updated')).toBe(true);
+    // limpa
+    expect((await put(base)).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.tracking).toBeNull();
+  });
   it('logout encerra a sessão', async () => {
     expect((await agent.post('/api/admin/auth/logout').set('x-csrf-token', csrf)).status).toBe(200);
     expect((await agent.get('/api/admin/dashboard')).status).toBe(401);

@@ -26,7 +26,7 @@ export function MobileNavigation({ active, onRequest }: { active: string; onRequ
           );
         })}
         <li className="flex items-center justify-center">
-          <button type="button" onClick={onRequest} data-testid="bottom-cta"
+          <button type="button" onClick={onRequest} data-track="cta_bottom_nav" data-testid="bottom-cta"
             className="flex h-11 w-full items-center justify-center gap-1.5 rounded-xl bg-cobre px-2 text-[0.72rem] font-extrabold uppercase tracking-wide text-petroleo shadow-[0_6px_16px_-6px_rgba(197,139,85,.8)] transition active:scale-95">
             <Icon name="plus" size={16} strokeWidth={2.6} />Solicitar
           </button>

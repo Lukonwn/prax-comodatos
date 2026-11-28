@@ -58,7 +58,7 @@ export function Home() {
         <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 px-3 pb-2 lg:bottom-0 lg:px-0 lg:pb-0" role="region" aria-label="Equipamentos selecionados" data-testid="selection-bar">
           <div className="fade-enter mx-auto flex max-w-xl items-center justify-between gap-3 rounded-2xl border border-cobre/50 bg-petroleo px-4 py-3 text-branco shadow-lift lg:max-w-none lg:rounded-none lg:border-x-0 lg:border-b-0">
             <p className="text-sm font-semibold"><span className="mr-2 inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-cobre px-2 text-xs font-extrabold text-petroleo">{selected.length}</span>{selected.length === 1 ? 'selecionado' : 'selecionados'}</p>
-            <button type="button" className="btn-primary btn-sm" onClick={open} data-testid="selection-cta">Solicitar <Icon name="arrowRight" size={15} /></button>
+            <button type="button" className="btn-primary btn-sm" onClick={open} data-track="cta_selection_bar" data-testid="selection-cta">Solicitar <Icon name="arrowRight" size={15} /></button>
           </div>
         </div>
       )}

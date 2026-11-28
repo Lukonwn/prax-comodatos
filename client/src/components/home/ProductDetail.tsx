@@ -18,10 +18,10 @@ export function ProductDetail({ item, label, selected, onClose, onToggle, onRequ
             <p className="mt-3 leading-relaxed text-petroleo/75">{item.description}</p>
             <p className="mt-4 rounded-xl bg-areia/60 p-3 text-xs leading-relaxed text-petroleo/70">A disponibilidade, o modelo e as condições do comodato são confirmados pela PRAX após a análise cadastral.</p>
             <div className="mt-6 grid gap-3 sm:grid-cols-2">
-              <button type="button" onClick={onToggle} aria-pressed={selected} className={`btn ${selected ? 'border-2 border-cobre bg-cobre/15 text-petroleo' : 'btn-dark'}`}>
+              <button type="button" onClick={onToggle} aria-pressed={selected} data-track={selected ? undefined : 'product_select_detail'} className={`btn ${selected ? 'border-2 border-cobre bg-cobre/15 text-petroleo' : 'btn-dark'}`}>
                 {selected ? <><Icon name="check" size={16} strokeWidth={3} /> Selecionado (remover)</> : <><Icon name="plus" size={16} /> Selecionar equipamento</>}
               </button>
-              <button type="button" onClick={() => { onClose(); onRequest(); }} className="btn-primary">Solicitar comodato <Icon name="arrowRight" size={16} /></button>
+              <button type="button" onClick={() => { onClose(); onRequest(); }} data-track="cta_product_detail" className="btn-primary">Solicitar comodato <Icon name="arrowRight" size={16} /></button>
             </div>
           </div>
         </div>

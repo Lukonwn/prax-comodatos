@@ -20,8 +20,8 @@ export function Hero({ onRequest }: { onRequest: () => void }) {
             Soluções em equipamentos comerciais para mercados, bares, restaurantes e conveniências.
           </p>
           <div className="mt-6 flex flex-col gap-3 sm:mt-8 sm:flex-row lg:flex-col lg:items-start 2xl:flex-row">
-            <button type="button" className="btn-primary w-full py-4 sm:w-auto sm:px-8" onClick={onRequest} data-testid="hero-cta">Solicitar comodato <Icon name="arrowRight" size={18} /></button>
-            <a href="#equipamentos" className="btn-ghost w-full sm:w-auto sm:px-8" data-testid="hero-explore">Explorar equipamentos</a>
+            <button type="button" className="btn-primary w-full py-4 sm:w-auto sm:px-8" onClick={onRequest} data-track="cta_hero" data-testid="hero-cta">Solicitar comodato <Icon name="arrowRight" size={18} /></button>
+            <a href="#equipamentos" className="btn-ghost w-full sm:w-auto sm:px-8" data-track="hero_explore" data-testid="hero-explore">Explorar equipamentos</a>
           </div>
           <p className="mt-5 hidden text-xs text-branco/55 sm:block">Sujeito à análise cadastral. As condições comerciais são informadas após a análise.</p>
         </div>

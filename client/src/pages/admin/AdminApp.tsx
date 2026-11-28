@@ -10,12 +10,14 @@ import { RegistrationDetailPage } from './RegistrationDetail';
 import { EquipmentAdmin } from './EquipmentAdmin';
 import { SettingsPage } from './SettingsPage';
 import { AuditPage } from './AuditPage';
+import { TrackingPage } from './TrackingPage';
 
 const NAV: { to: string; label: string; icon: IconName; end?: boolean }[] = [
   { to: '/admin', label: 'Dashboard', icon: 'dashboard', end: true },
   { to: '/admin/cadastros', label: 'Cadastros', icon: 'list' },
   { to: '/admin/equipamentos', label: 'Equipamentos', icon: 'fridge' },
   { to: '/admin/configuracoes', label: 'Configurações', icon: 'settings' },
+  { to: '/admin/pixels', label: 'Pixels de anúncios', icon: 'layers' },
   { to: '/admin/auditoria', label: 'Auditoria', icon: 'history' },
 ];
 
@@ -69,6 +71,7 @@ export default function AdminApp() {
           <Route path="cadastros/:id" element={<RegistrationDetailPage />} />
           <Route path="equipamentos" element={<EquipmentAdmin />} />
           <Route path="configuracoes" element={<SettingsPage />} />
+          <Route path="pixels" element={<TrackingPage />} />
           <Route path="auditoria" element={<AuditPage />} />
           <Route path="*" element={<Navigate to="/admin" replace />} />
         </Route>

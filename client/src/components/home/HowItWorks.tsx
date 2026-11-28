@@ -31,7 +31,7 @@ export function HowItWorks({ onRequest }: { onRequest: () => void }) {
             </li>
           ))}
         </ol>
-        <Reveal className="mt-12"><button type="button" className="btn-primary w-full py-4 sm:w-auto sm:px-8" onClick={onRequest}>Solicitar comodato <Icon name="arrowRight" size={18} /></button></Reveal>
+        <Reveal className="mt-12"><button type="button" className="btn-primary w-full py-4 sm:w-auto sm:px-8" onClick={onRequest} data-track="cta_how">Solicitar comodato <Icon name="arrowRight" size={18} /></button></Reveal>
       </div>
     </section>
   );

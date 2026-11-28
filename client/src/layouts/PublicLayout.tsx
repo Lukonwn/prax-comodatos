@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { Header } from '../components/layout/Header';
 import { Footer } from '../components/layout/Footer';
@@ -7,6 +7,8 @@ import { SECTION_IDS } from '../components/layout/nav';
 import { useRegistration } from '../components/registration/RegistrationContext';
 import { usePublicConfig } from '../contexts/ConfigContext';
 import { useScrollSpy } from '../hooks/useScrollSpy';
+import { ConsentBanner } from '../components/ConsentBanner';
+import { initPixels, installClickTracking, setConsent, trackPageView, trackingActive, useConsent } from '../services/tracking';
 
 export function PublicLayout() {
   const { open } = useRegistration();
@@ -20,6 +22,14 @@ export function PublicLayout() {
     else window.scrollTo({ top: 0 });
   }, [loc.pathname, loc.hash]);
 
+  const consent = useConsent();
+  const tracking = cfg.tracking;
+  const allowed = trackingActive(tracking) && (!tracking!.requireConsent || consent === 'granted');
+  useEffect(() => { installClickTracking(); }, []);
+  useEffect(() => { if (allowed && tracking) initPixels(tracking); }, [allowed, tracking]);
+  const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } if (allowed) trackPageView(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const current = onHome ? active : '';
   return (
     <div className="flex min-h-screen flex-col">
@@ -27,10 +37,11 @@ export function PublicLayout() {
       <main className="flex-1">
         <div key={loc.pathname} className="page-enter"><Outlet /></div>
       </main>
-      <Footer businessName={cfg.businessName} whatsappUrl={cfg.whatsappUrl} onRequest={open} />
+      <Footer businessName={cfg.businessName} whatsappUrl={cfg.whatsappUrl} onRequest={open} cookiesLink={trackingActive(tracking) && !!tracking!.requireConsent} onCookies={() => setConsent(null)} />
       {/* reserva o espaço da barra inferior mobile (4rem + área segura) para ela não cobrir o rodapé */}
       <div className="h-[calc(4rem+env(safe-area-inset-bottom))] bg-petroleo lg:hidden" aria-hidden="true" />
       <MobileNavigation active={current} onRequest={open} />
+      <ConsentBanner />
     </div>
   );
 }

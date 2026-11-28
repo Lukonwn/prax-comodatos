@@ -50,8 +50,8 @@ export function Header({ active, onRequest, whatsappUrl }: Props) {
             <li><Link to="/acompanhar" onClick={close} className="mt-1 flex items-center gap-4 rounded-xl px-3 py-3.5 text-base font-semibold text-branco/75 active:bg-white/10"><Icon name="search" size={18} className="ml-1 w-6" />Acompanhar solicitação</Link></li>
           </ul>
           <div className="space-y-3 border-t border-white/10 p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-            <button type="button" className="btn-primary w-full py-4" onClick={() => { close(); onRequest(); }}>Solicitar comodato <Icon name="arrowRight" size={18} /></button>
-            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" className="btn-ghost w-full"><Icon name="phone" size={18} /> Falar pelo WhatsApp</a>}
+            <button type="button" className="btn-primary w-full py-4" data-track="cta_menu" onClick={() => { close(); onRequest(); }}>Solicitar comodato <Icon name="arrowRight" size={18} /></button>
+            {whatsappUrl && <a href={whatsappUrl} target="_blank" rel="noopener noreferrer" data-track="whatsapp_click" className="btn-ghost w-full"><Icon name="phone" size={18} /> Falar pelo WhatsApp</a>}
           </div>
         </nav>
       </div>
@@ -74,7 +74,7 @@ export function Header({ active, onRequest, whatsappUrl }: Props) {
         </nav>
 
         <div className="flex items-center gap-2">
-          <button type="button" className="btn-primary btn-sm hidden lg:inline-flex" onClick={onRequest} data-testid="header-cta">Solicitar comodato</button>
+          <button type="button" className="btn-primary btn-sm hidden lg:inline-flex" onClick={onRequest} data-track="cta_header" data-testid="header-cta">Solicitar comodato</button>
           <button type="button" className="-mr-2 flex h-11 w-11 items-center justify-center rounded-xl transition hover:bg-white/10 active:scale-95 lg:hidden" onClick={() => setMenu(true)}
             aria-expanded={menu} aria-controls="mobile-menu" aria-label="Abrir menu" data-testid="menu-open">
             <Icon name="menu" size={26} />

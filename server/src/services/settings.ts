@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { config } from '../config';
 import { query } from '../database/pool';
 import { ApiError } from '../utils/errors';
+import { getPublicTracking } from './tracking';
 
 export const SETTING_KEYS = ['business_name', 'app_download_url', 'app_download_enabled', 'whatsapp_url'] as const;
 export type SettingKey = (typeof SETTING_KEYS)[number];
@@ -82,6 +83,7 @@ export async function getPublicConfig() {
     businessName: s.business_name,
     appDownload: { enabled: Boolean(downloadUrl), url: downloadUrl, kind: downloadUrl ? appLinkKind(downloadUrl) : null },
     whatsappUrl,
+    tracking: await getPublicTracking(),
   };
 }
 
