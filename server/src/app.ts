@@ -20,7 +20,7 @@ export function createApp() {
       contentSecurityPolicy: {
         useDefaults: true,
         directives: {
-          'img-src': ["'self'", 'data:'],
+          'img-src': ["'self'", 'data:', 'blob:'],
           'script-src': ["'self'"],
           'style-src': ["'self'", "'unsafe-inline'"],
           'connect-src': ["'self'"],

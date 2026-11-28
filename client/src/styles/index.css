@@ -1,0 +1,27 @@
+@import '@fontsource-variable/manrope';
+@import '@fontsource-variable/inter';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
+  body { @apply bg-branco font-sans text-petroleo antialiased; }
+  h1, h2, h3, h4 { @apply font-display tracking-tight; }
+  :focus-visible { @apply outline-2 outline-offset-2 outline-cobre; outline-style: solid; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-prax px-5 py-3 text-sm font-bold uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-cobre text-petroleo shadow-card hover:bg-[#d29b67] active:translate-y-px; }
+  .btn-dark { @apply btn bg-petroleo text-branco hover:bg-profundo; }
+  .btn-ghost { @apply btn border border-white/30 hover:bg-white/10; }
+  .btn-outline { @apply btn border border-petroleo/20 text-petroleo hover:bg-petroleo/5; }
+  .btn-sm { @apply px-3 py-2 text-xs; }
+  .card { @apply rounded-xl border border-petroleo/10 bg-white shadow-card; }
+  .field-label { @apply mb-1.5 block text-sm font-semibold text-petroleo; }
+  .field { @apply w-full rounded-prax border border-petroleo/20 bg-white px-3.5 py-2.5 text-sm text-petroleo placeholder:text-petroleo/40 focus:border-cobre focus:outline-none focus:ring-2 focus:ring-cobre/30 disabled:bg-areia/50; }
+  .field-error { @apply mt-1 text-xs font-medium text-red-700; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[0.22em] text-cobre; }
+  .container-prax { @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8; }
+}

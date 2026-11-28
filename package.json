@@ -16,7 +16,9 @@
     "start": "npm run db:migrate && node server/dist/index.js",
     "db:migrate": "node server/dist/database/migrate.js",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
-    "test": "npm run test -w server"
+    "test": "npm run test -w server",
+    "e2e": "node e2e/run.mjs",
+    "assets": "python3 scripts/generate-brand-assets.py"
   },
   "devDependencies": {
     "concurrently": "^9.2.5"
