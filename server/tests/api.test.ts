@@ -1,0 +1,390 @@
+import http from 'node:http';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app';
+import { closePool, query } from '../src/database/pool';
+import { runMigrations } from '../src/database/migrate';
+import { bootstrapAdmin } from '../src/services/auth';
+import { clearLookupCache } from '../src/services/brasilapi';
+import { buildCnpj } from '../src/utils/cnpj';
+import { todayInSaoPaulo } from '../src/utils/dates';
+
+// ---------- BrasilAPI falsa ----------
+type Fake = { status?: number; delayMs?: number; body?: any };
+const fakeCnpj = new Map<string, Fake>();
+let fakeServer: http.Server;
+
+function dateDaysAgo(n: number) {
+  const [y, m, d] = todayInSaoPaulo().split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d - n)).toISOString().slice(0, 10);
+}
+function company(days: number, situation = 'ATIVA', extra: any = {}) {
+  return { body: { razao_social: 'EMPRESA TESTE LTDA', nome_fantasia: 'Mercadinho Teste', data_inicio_atividade: dateDaysAgo(days),
+    descricao_situacao_cadastral: situation, situacao_cadastral: situation === 'ATIVA' ? 2 : 3, logradouro: 'RUA TESTE', numero: '10',
+    complemento: '', bairro: 'CENTRO', municipio: 'SAO PAULO', uf: 'SP', cep: '01310100', ...extra } };
+}
+let seq = 0;
+const newCnpj = (tag = 'N') => buildCnpj(`${tag}${String(++seq).padStart(11, '0')}`.slice(0, 12).replace(/[^0-9A-Z]/g, '0'));
+
+let app: ReturnType<typeof createApp>;
+let equipmentIds: number[] = [];
+
+beforeAll(async () => {
+  fakeServer = http.createServer((req, res) => {
+    const url = req.url ?? '';
+    const send = (status: number, body: any) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+    const cnpjMatch = url.match(/^\/api\/cnpj\/v1\/([0-9A-Z]+)$/);
+    if (cnpjMatch) {
+      const f = fakeCnpj.get(cnpjMatch[1]);
+      if (!f) return send(404, { message: 'CNPJ não encontrado' });
+      setTimeout(() => send(f.status ?? 200, f.body ?? {}), f.delayMs ?? 0);
+      return;
+    }
+    if (url === '/api/cep/v2/01310100') return send(200, { cep: '01310100', state: 'SP', city: 'São Paulo', neighborhood: 'Bela Vista', street: 'Avenida Paulista' });
+    send(404, { message: 'não encontrado' });
+  });
+  await new Promise<void>((r) => fakeServer.listen(45991, '127.0.0.1', r));
+
+  await query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
+  await runMigrations(() => undefined);
+  await bootstrapAdmin(() => undefined);
+  app = createApp();
+  equipmentIds = (await query('SELECT id FROM equipment ORDER BY sort_order')).rows.map((r) => Number(r.id));
+});
+
+afterAll(async () => {
+  await new Promise((r) => fakeServer.close(r));
+  await closePool();
+});
+
+function payload(cnpj: string, over: any = {}) {
+  return {
+    cnpj, cep: '01310-100', tradeName: 'Mercadinho Teste', street: 'Rua Teste', number: '10', complement: '', neighborhood: 'Centro',
+    city: 'São Paulo', state: 'SP', email: 'Contato@Teste.com', phone: '(11) 91234-5678', alreadyOpen: true, monthlyRevenue: '20k_50k',
+    openingHours: 'Seg a Sáb, 8h às 20h', deliveryRestrictions: '', notes: '', equipmentIds: [equipmentIds[0], equipmentIds[2]], consent: true, ...over,
+  };
+}
+async function register(days: number | null, situation = 'ATIVA', over: any = {}) {
+  clearLookupCache();
+  const cnpj = over.cnpj ?? newCnpj();
+  if (days !== null) fakeCnpj.set(cnpj, company(days, situation));
+  return request(app).post('/api/registrations').send(payload(cnpj, over));
+}
+
+describe('rotas públicas', () => {
+  it('health', async () => {
+    const r = await request(app).get('/api/health');
+    expect(r.status).toBe(200);
+    expect(r.body.status).toBe('ok');
+  });
+  it('config pública: botão de download começa desativado, sem link', async () => {
+    const r = await request(app).get('/api/config/public');
+    expect(r.body.appDownload).toEqual({ enabled: false, url: null });
+  });
+  it('catálogo vem do PostgreSQL com categorias', async () => {
+    const r = await request(app).get('/api/equipment');
+    expect(r.body.items).toHaveLength(9);
+    expect(r.body.categories).toHaveLength(9);
+    expect(r.body.items[0]).toMatchObject({ name: 'Geladeira vertical 1 porta', category: 'geladeira-1-porta' });
+  });
+  it('rota inexistente em /api devolve 404 JSON', async () => {
+    expect((await request(app).get('/api/nada')).status).toBe(404);
+  });
+});
+
+describe('consulta de CNPJ e CEP (via backend)', () => {
+  it('rejeita CNPJ inválido sem chamar a BrasilAPI', async () => {
+    const r = await request(app).get('/api/cnpj/' + encodeURIComponent('11.222.333/0001-82'));
+    expect(r.status).toBe(400);
+    expect(r.body.error.code).toBe('invalid_cnpj');
+  });
+  it('normaliza e devolve só dados de pré-preenchimento', async () => {
+    clearLookupCache();
+    const cnpj = newCnpj();
+    fakeCnpj.set(cnpj, company(500, 'ATIVA'));
+    const r = await request(app).get(`/api/cnpj/${cnpj}`);
+    expect(r.status).toBe(200);
+    expect(r.body.tradeName).toBe('Mercadinho Teste');
+    expect(r.body.address).toMatchObject({ cep: '01310100', city: 'SAO PAULO', state: 'SP' });
+    expect(JSON.stringify(r.body)).not.toMatch(/ATIVA|situation|openingDate/);
+  });
+  it('aceita CNPJ alfanumérico', async () => {
+    clearLookupCache();
+    const cnpj = buildCnpj('AB12CD34EF56');
+    fakeCnpj.set(cnpj, company(100));
+    const r = await request(app).get(`/api/cnpj/${cnpj}`);
+    expect(r.status).toBe(200);
+  });
+  it('404 quando a BrasilAPI não conhece o CNPJ (permite preencher manualmente)', async () => {
+    clearLookupCache();
+    const r = await request(app).get(`/api/cnpj/${newCnpj()}`);
+    expect(r.status).toBe(404);
+    expect(r.body.error.manual).toBe(true);
+  });
+  it('tratamento de timeout (504) e erro 500 da BrasilAPI (502)', async () => {
+    clearLookupCache();
+    const slow = newCnpj();
+    fakeCnpj.set(slow, { delayMs: 1500, ...company(100) });
+    const r1 = await request(app).get(`/api/cnpj/${slow}`);
+    expect(r1.status).toBe(504);
+    expect(r1.body.error.manual).toBe(true);
+    const broken = newCnpj();
+    fakeCnpj.set(broken, { status: 500, body: {} });
+    const r2 = await request(app).get(`/api/cnpj/${broken}`);
+    expect(r2.status).toBe(502);
+  });
+  it('CEP válido, inválido e inexistente', async () => {
+    const ok = await request(app).get('/api/cep/01310-100');
+    expect(ok.body).toMatchObject({ street: 'Avenida Paulista', city: 'São Paulo', state: 'SP' });
+    expect((await request(app).get('/api/cep/123')).status).toBe(400);
+    expect((await request(app).get('/api/cep/99999999')).status).toBe(404);
+  });
+});
+
+describe('cadastro e regra de aprovação automática', () => {
+  it('29 dias → análise manual', async () => {
+    const r = await register(29);
+    expect(r.status).toBe(201);
+    expect(r.body.status).toBe('pending_manual_review');
+    expect(r.body.protocol).toMatch(/^PRX-\d{8}-[A-Z0-9]{6}$/);
+  });
+  it('30 dias completos → aprovação automática', async () => {
+    const r = await register(30);
+    expect(r.body.status).toBe('approved_automatic');
+  });
+  it('31 dias e 1 ano → aprovação automática', async () => {
+    expect((await register(31)).body.status).toBe('approved_automatic');
+    expect((await register(365)).body.status).toBe('approved_automatic');
+  });
+  it('10 dias → análise manual (nunca recusa)', async () => {
+    expect((await register(10)).body.status).toBe('pending_manual_review');
+  });
+  it('situação diferente de ATIVA → análise manual', async () => {
+    expect((await register(800, 'SUSPENSA')).body.status).toBe('pending_manual_review');
+    expect((await register(800, 'BAIXADA')).body.status).toBe('pending_manual_review');
+  });
+  it('falha da BrasilAPI (404, 500, timeout) → análise manual, cadastro salvo', async () => {
+    const notFound = await register(null);
+    expect(notFound.status).toBe(201);
+    expect(notFound.body.status).toBe('pending_manual_review');
+    const cnpj = newCnpj();
+    fakeCnpj.set(cnpj, { status: 500, body: {} });
+    expect((await register(null, 'ATIVA', { cnpj })).body.status).toBe('pending_manual_review');
+    const slow = newCnpj();
+    fakeCnpj.set(slow, { delayMs: 1500, ...company(900) });
+    expect((await register(null, 'ATIVA', { cnpj: slow })).body.status).toBe('pending_manual_review');
+  });
+  it('cadastro com CNPJ alfanumérico', async () => {
+    const cnpj = buildCnpj('ZX98YW76VU54');
+    fakeCnpj.set(cnpj, company(60));
+    expect((await register(null, 'ATIVA', { cnpj })).body.status).toBe('approved_automatic');
+  });
+  it('o frontend não consegue definir o status', async () => {
+    const r = await register(5, 'ATIVA', { status: 'approved_automatic', decisionSource: 'admin' });
+    expect(r.status).toBe(201);
+    expect(r.body.status).toBe('pending_manual_review');
+  });
+  it('persiste todos os dados, equipamentos múltiplos e a decisão', async () => {
+    const r = await register(120);
+    const row = (await query('SELECT * FROM registrations WHERE protocol = $1', [r.body.protocol])).rows[0];
+    expect(row).toMatchObject({ trade_name: 'Mercadinho Teste', email: 'contato@teste.com', phone: '11912345678', cep: '01310100',
+      status: 'approved_automatic', decision_source: 'system', cnpj_situation: 'ATIVA', cnpj_days_existing: 120, state: 'SP', already_open: true });
+    expect(row.cnpj_checked_at).toBeTruthy();
+    expect(row.decision_reason).toMatch(/120 dias/);
+    const eq = await query('SELECT equipment_id FROM registration_equipment WHERE registration_id = $1', [row.id]);
+    expect(eq.rows.map((e) => Number(e.equipment_id)).sort()).toEqual([equipmentIds[0], equipmentIds[2]].sort());
+    const log = await query('SELECT action, to_status FROM registration_audit_logs WHERE registration_id = $1', [row.id]);
+    expect(log.rows[0]).toMatchObject({ action: 'registration.created', to_status: 'approved_automatic' });
+  });
+  it('validações do backend', async () => {
+    const cnpj = newCnpj();
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { cnpj: '11111111111111' }))).status).toBe(400);
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { consent: false }))).status).toBe(400);
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { equipmentIds: [] }))).status).toBe(400);
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { email: 'x' }))).status).toBe(400);
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { phone: '123' }))).status).toBe(400);
+    expect((await request(app).post('/api/registrations').send(payload(cnpj, { equipmentIds: [999999] }))).status).toBe(400);
+  });
+  it('bloqueia CNPJ duplicado já em andamento', async () => {
+    const cnpj = newCnpj();
+    fakeCnpj.set(cnpj, company(100));
+    expect((await register(null, 'ATIVA', { cnpj })).status).toBe(201);
+    expect((await register(null, 'ATIVA', { cnpj })).status).toBe(409);
+  });
+  it('consulta pública por protocolo não expõe dados pessoais', async () => {
+    const r = await register(100);
+    const g = await request(app).get(`/api/registrations/${r.body.protocol}`);
+    expect(g.status).toBe(200);
+    expect(Object.keys(g.body).sort()).toEqual(['createdAt', 'protocol', 'status']);
+    expect((await request(app).get('/api/registrations/PRX-20200101-AAAAAA')).status).toBe(404);
+    expect((await request(app).get('/api/registrations/abc')).status).toBe(404);
+  });
+});
+
+describe('painel administrativo', () => {
+  const agent = request.agent(createApp());
+  let csrf = '';
+
+  it('rotas administrativas exigem autenticação', async () => {
+    for (const p of ['/dashboard', '/registrations', '/equipment', '/settings', '/audit-logs'])
+      expect((await request(app).get(`/api/admin${p}`)).status).toBe(401);
+  });
+  it('login inválido é recusado sem revelar o motivo', async () => {
+    const bad = await request(app).post('/api/admin/auth/login').send({ email: 'admin@prax.test', password: 'errada' });
+    const none = await request(app).post('/api/admin/auth/login').send({ email: 'ninguem@prax.test', password: 'errada' });
+    expect(bad.status).toBe(401);
+    expect(bad.body.error.message).toBe(none.body.error.message);
+  });
+  it('login cria sessão com cookie HttpOnly e token CSRF', async () => {
+    const r = await agent.post('/api/admin/auth/login').send({ email: 'ADMIN@prax.test', password: 'senha-de-teste-123' });
+    expect(r.status).toBe(200);
+    const cookie = String(r.headers['set-cookie']);
+    expect(cookie).toMatch(/prax_admin=/);
+    expect(cookie).toMatch(/HttpOnly/i);
+    expect(cookie).toMatch(/SameSite=Lax/i);
+    csrf = r.body.csrfToken;
+    expect(csrf.length).toBeGreaterThan(20);
+    expect((await agent.get('/api/admin/auth/me')).body.admin.email).toBe('admin@prax.test');
+  });
+  it('senha do admin é armazenada com hash', async () => {
+    const { rows } = await query('SELECT password_hash FROM admins');
+    expect(rows[0].password_hash).toMatch(/^scrypt\$/);
+    expect(rows[0].password_hash).not.toContain('senha-de-teste');
+  });
+  it('mutações sem token CSRF são bloqueadas', async () => {
+    const r = await agent.patch('/api/admin/settings').send({ business_name: 'Outro Nome' });
+    expect(r.status).toBe(403);
+  });
+
+  it('dashboard com indicadores reais', async () => {
+    const r = await agent.get('/api/admin/dashboard');
+    expect(r.status).toBe(200);
+    const t = r.body.totals;
+    expect(t.total).toBeGreaterThan(10);
+    expect(t.today).toBe(t.total);
+    expect(t.approvedAutomatic + t.pendingManualReview + t.approvedManual + t.rejected).toBe(t.total);
+    expect(r.body.topEquipment[0].requests).toBe(t.total);
+  });
+
+  it('lista com busca, filtro, ordenação e paginação', async () => {
+    const all = await agent.get('/api/admin/registrations?pageSize=5&page=1');
+    expect(all.body.items).toHaveLength(5);
+    expect(all.body.total).toBeGreaterThan(5);
+    const f = await agent.get('/api/admin/registrations?status=approved_automatic&pageSize=100');
+    expect(f.body.items.every((i: any) => i.status === 'approved_automatic')).toBe(true);
+    const s = await agent.get('/api/admin/registrations?sort=days&order=asc&pageSize=100');
+    const days = s.body.items.map((i: any) => i.daysExisting).filter((d: any) => d !== null);
+    expect([...days].sort((a, b) => a - b)).toEqual(days);
+    const q = await agent.get(`/api/admin/registrations?q=${all.body.items[0].protocol}`);
+    expect(q.body.total).toBe(1);
+    expect((await agent.get('/api/admin/registrations?sort=password_hash')).status).toBe(400);
+    expect((await agent.get("/api/admin/registrations?q=' OR 1=1 --")).body.total).toBe(0);
+  });
+
+  let pendingId = 0;
+  it('detalhe completo com equipamentos e histórico', async () => {
+    const l = await agent.get('/api/admin/registrations?status=pending_manual_review&pageSize=100');
+    pendingId = l.body.items[0].id;
+    const d = await agent.get(`/api/admin/registrations/${pendingId}`);
+    expect(d.status).toBe(200);
+    expect(d.body.email).toContain('@');
+    expect(d.body.equipmentItems.length).toBe(2);
+    expect(d.body.history[0].action).toBe('registration.created');
+    expect(d.body.decisionSource).toBe('system');
+  });
+  it('aprovação manual exige justificativa e registra histórico', async () => {
+    const noReason = await agent.patch(`/api/admin/registrations/${pendingId}/status`).set('x-csrf-token', csrf).send({ status: 'approved_manual', justification: '' });
+    expect(noReason.status).toBe(400);
+    const ok = await agent.patch(`/api/admin/registrations/${pendingId}/status`).set('x-csrf-token', csrf).send({ status: 'approved_manual', justification: 'Documentação conferida pelo comercial.' });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toEqual({ from: 'pending_manual_review', to: 'approved_manual' });
+    const d = await agent.get(`/api/admin/registrations/${pendingId}`);
+    expect(d.body.status).toBe('approved_manual');
+    expect(d.body.decisionSource).toBe('admin');
+    expect(d.body.history[0]).toMatchObject({ action: 'registration.approved_manual', actorLabel: 'admin@prax.test', fromStatus: 'pending_manual_review', toStatus: 'approved_manual' });
+    expect(d.body.history[0].details.justification).toMatch(/Documentação/);
+  });
+  it('recusa registra justificativa; transição inválida é bloqueada', async () => {
+    const l = await agent.get('/api/admin/registrations?status=pending_manual_review&pageSize=100');
+    const id = l.body.items[0].id;
+    const rej = await agent.patch(`/api/admin/registrations/${id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected', justification: 'Dados inconsistentes com o CNPJ.' });
+    expect(rej.status).toBe(200);
+    const again = await agent.patch(`/api/admin/registrations/${id}/status`).set('x-csrf-token', csrf).send({ status: 'rejected', justification: 'Repetido, não deveria passar.' });
+    expect(again.status).toBe(409);
+    const pub = await request(app).get(`/api/registrations/${(await agent.get(`/api/admin/registrations/${id}`)).body.protocol}`);
+    expect(pub.body.status).toBe('rejected');
+  });
+  it('trilha de auditoria global', async () => {
+    const r = await agent.get('/api/admin/audit-logs?pageSize=100');
+    const actions = r.body.items.map((i: any) => i.action);
+    expect(actions).toEqual(expect.arrayContaining(['registration.created', 'registration.approved_manual', 'registration.rejected', 'admin.login']));
+  });
+
+  it('configurações: só HTTPS, domínio permitido, sem botão quebrado', async () => {
+    const patch = (b: any) => agent.patch('/api/admin/settings').set('x-csrf-token', csrf).send(b);
+    expect((await patch({ app_download_url: 'http://play.google.com/store/apps/details?id=x' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://evil.example.com/app' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://play.google.com.evil.com/x' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'javascript:alert(1)' })).status).toBe(400);
+    expect((await patch({ app_download_enabled: true })).status).toBe(400); // sem link
+    const ok = await patch({ app_download_url: 'https://play.google.com/store/apps/details?id=com.prax.app', app_download_enabled: true });
+    expect(ok.status).toBe(200);
+    const pub = await request(app).get('/api/config/public');
+    expect(pub.body.appDownload).toEqual({ enabled: true, url: 'https://play.google.com/store/apps/details?id=com.prax.app' });
+    await patch({ app_download_enabled: false });
+    expect((await request(app).get('/api/config/public')).body.appDownload).toEqual({ enabled: false, url: null });
+    expect((await patch({ whatsapp_url: 'https://wa.me/5511999999999' })).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.whatsappUrl).toBe('https://wa.me/5511999999999');
+    expect((await patch({ whatsapp_url: 'https://evil.com/x' })).status).toBe(400);
+    expect((await patch({ nome_invalido: 'x' })).status).toBe(400);
+  });
+
+  const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex');
+  let newId = 0;
+  it('cria equipamento com imagem enviada e reflete no site público', async () => {
+    const r = await agent.post('/api/admin/equipment').set('x-csrf-token', csrf)
+      .field('name', 'Freezer Horizontal').field('description', 'Freezer para conservação').field('category', 'balcao-refrigerado').field('active', 'true')
+      .attach('image', PNG, { filename: 'f.png', contentType: 'image/png' });
+    expect(r.status).toBe(201);
+    newId = r.body.id;
+    const pub = await request(app).get('/api/equipment');
+    const item = pub.body.items.find((i: any) => i.id === newId);
+    expect(item.imageUrl).toMatch(new RegExp(`^/api/equipment/${newId}/image\\?v=`));
+    const img = await request(app).get(item.imageUrl);
+    expect(img.status).toBe(200);
+    expect(img.headers['content-type']).toBe('image/png');
+  });
+  it('rejeita arquivo que não é imagem (ex.: SVG/HTML disfarçado)', async () => {
+    const r = await agent.patch(`/api/admin/equipment/${newId}`).set('x-csrf-token', csrf)
+      .attach('image', Buffer.from('<svg onload=alert(1)/>'), { filename: 'x.png', contentType: 'image/png' });
+    expect(r.status).toBe(400);
+  });
+  it('edita nome/categoria, substitui imagem, desativa e reativa', async () => {
+    const e = await agent.patch(`/api/admin/equipment/${newId}`).set('x-csrf-token', csrf).field('name', 'Freezer Horizontal 2P').field('category', 'cooler')
+      .attach('image', PNG, { filename: 'g.png', contentType: 'image/png' });
+    expect(e.status).toBe(200);
+    expect((await request(app).get('/api/equipment')).body.items.find((i: any) => i.id === newId)).toMatchObject({ name: 'Freezer Horizontal 2P', category: 'cooler' });
+    await agent.patch(`/api/admin/equipment/${newId}`).set('x-csrf-token', csrf).send({ active: false });
+    expect((await request(app).get('/api/equipment')).body.items.some((i: any) => i.id === newId)).toBe(false);
+    expect((await agent.get('/api/admin/equipment')).body.items.some((i: any) => i.id === newId)).toBe(true);
+    const bad = await request(app).post('/api/registrations').send(payload(newCnpj(), { equipmentIds: [newId] }));
+    expect(bad.status).toBe(400);
+    await agent.patch(`/api/admin/equipment/${newId}`).set('x-csrf-token', csrf).send({ active: true });
+  });
+  it('altera a ordem de apresentação', async () => {
+    const list = (await agent.get('/api/admin/equipment')).body.items.filter((i: any) => i.active).map((i: any) => i.id);
+    const reversed = [...list].reverse();
+    expect((await agent.post('/api/admin/equipment/reorder').set('x-csrf-token', csrf).send({ ids: reversed })).status).toBe(200);
+    expect((await request(app).get('/api/equipment')).body.items.map((i: any) => i.id)).toEqual(reversed);
+  });
+  it('exclusão: remove se nunca solicitado; desativa se já houve solicitação', async () => {
+    const del = await agent.delete(`/api/admin/equipment/${newId}`).set('x-csrf-token', csrf);
+    expect(del.body.result).toBe('deleted');
+    const used = await agent.delete(`/api/admin/equipment/${equipmentIds[0]}`).set('x-csrf-token', csrf);
+    expect(used.body.result).toBe('deactivated');
+  });
+  it('logout encerra a sessão', async () => {
+    expect((await agent.post('/api/admin/auth/logout').set('x-csrf-token', csrf)).status).toBe(200);
+    expect((await agent.get('/api/admin/dashboard')).status).toBe(401);
+  });
+});
