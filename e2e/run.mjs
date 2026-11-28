@@ -90,6 +90,20 @@ try {
   await page.locator('#equipamentos').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/02-catalogo-desktop.png` });
 
+  // ---------- Digitação real: o foco não pode sair do campo a cada tecla ----------
+  await page.getByTestId('hero-cta').click();
+  await page.getByPlaceholder('00.000.000/0000-00').fill(C.ok);
+  await page.waitForFunction((n) => document.querySelector('input[autocomplete="organization"]')?.value === n, 'Mercado Central E2E');
+  await page.getByRole('button', { name: /Continuar/ }).click();
+  const em = page.locator('input[type=email]'); await em.click(); await em.pressSequentially('contato@mercado.com.br', { delay: 25 });
+  check('Digitação contínua no e-mail (foco mantido)', (await em.inputValue()) === 'contato@mercado.com.br', await em.inputValue());
+  const ph = page.locator('input[autocomplete="tel-national"]'); await ph.click(); await ph.pressSequentially('19987654321', { delay: 25 });
+  check('Digitação contínua no celular com máscara', (await ph.inputValue()) === '(19) 98765-4321', await ph.inputValue());
+  const num = page.locator('label:has-text("Número") input'); await num.fill(''); await num.click(); await num.pressSequentially('1234', { delay: 25 });
+  check('Digitação contínua em campo de texto', (await num.inputValue()) === '1234');
+  await page.keyboard.press('Escape');
+  await page.reload(); await page.waitForSelector('[data-testid=catalog] li');
+
   // ---------- Wizard: validação, voltar sem perder dados ----------
   await page.getByTestId('hero-cta').click();
   await page.getByRole('button', { name: /Continuar/ }).click();
