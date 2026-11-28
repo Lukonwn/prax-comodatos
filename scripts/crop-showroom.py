@@ -6,16 +6,12 @@ from PIL import Image, ImageFilter
 ROOT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'photos-source')
 im = Image.open(os.path.join(ROOT, 'hero', 'hero-store.jpg')).convert('RGB')
 BOXES = {  # nome do arquivo -> (x0, y0, x1, y1) na imagem do showroom
-    'refrigerator-single': (36, 156, 268, 548),
-    'refrigerator-double': (282, 182, 602, 524),
+    # (geladeiras de 1 e 2 portas, Post-Mix, cadeira, expositor refrigerado e de balcão vêm de scripts/crop-cards.py)
     'refrigerator-triple': (606, 196, 972, 520),
     'cooler': (974, 214, 1142, 538),
-    'post-mix': (1138, 250, 1338, 600),
-    'refrigerated-counter': (1352, 296, 1650, 566),
+    'refrigerated-counter': (598, 516, 1098, 830),
     'freezer-horizontal': (36, 532, 578, 926),
-    'display-cooler': (598, 516, 1098, 830),
     'tables': (1172, 546, 1552, 830),
-    'chairs': (1128, 566, 1366, 898),
 }
 out = os.path.join(ROOT, 'equipment'); os.makedirs(out, exist_ok=True)
 for name, box in BOXES.items():
