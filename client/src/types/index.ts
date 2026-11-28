@@ -42,7 +42,7 @@ export interface AuditItem {
 export interface TrackingTriggerInfo { key: string; label: string; group: string; hint?: string; suggest?: { meta: string; tiktok: string } }
 export interface TrackingAdminConfig {
   requireConsent: boolean;
-  meta: { enabled: boolean; pixelId: string };
-  tiktok: { enabled: boolean; pixelId: string };
+  meta: { enabled: boolean; pixelId: string; code: string };
+  tiktok: { enabled: boolean; pixelId: string; code: string };
   triggers: Record<string, { enabled: boolean; meta: string; tiktok: string }>;
 }

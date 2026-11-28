@@ -292,8 +292,15 @@ try {
   await page.getByTestId('meta-enabled').check(); await page.getByTestId('save-tracking').click();
   await page.getByTestId('tracking-msg').waitFor();
   check('Pixels: ID inválido da Meta é rejeitado', /inválido/.test(await page.getByTestId('tracking-msg').innerText()));
-  await page.getByTestId('meta-pixel-id').fill('123456789012345');
-  await page.getByTestId('tiktok-pixel-id').fill('C1234567890ABCDEFGHI'); await page.getByTestId('tiktok-enabled').check();
+  // código base completo colado (com extras e um trecho estranho que NÃO pode ser executado)
+  const metaCode = `<!-- Meta Pixel Code -->\n<script>\n!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window, document,'script','https://connect.facebook.net/en_US/fbevents.js');\nfbq('init', '123456789012345');\nfbq('track', 'PageView');\nfbq('track', 'ViewContent');\nwindow.__SNIPPET_RAN = true;\nfetch('https://evil.example.com/x');\n</script>\n<noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=123456789012345&ev=PageView&noscript=1"/></noscript>\n<!-- End Meta Pixel Code -->`;
+  await page.getByTestId('meta-code').fill(metaCode);
+  check('Pixels: código da Meta colado → ID detectado e preenchido sozinho', (await page.getByTestId('meta-code-status').innerText()).includes('123456789012345') && (await page.getByTestId('meta-pixel-id').inputValue()) === '123456789012345' && await page.getByTestId('meta-pixel-id').evaluate((e) => e.readOnly));
+  await page.getByTestId('tiktok-code').fill('qualquer texto sem o código do pixel');
+  check('Pixels: código inválido do TikTok mostra erro na hora', /Não encontrei o ID/.test(await page.getByTestId('tiktok-code-status').innerText()));
+  await page.getByTestId('tiktok-code').fill(`<script>\n!function (w, d, t) { w.TiktokAnalyticsObject=t; var ttq=w[t]=w[t]||[]; ttq.load=function(e,n){ var r="https://analytics.tiktok.com/i18n/pixel/events.js"; };\n  ttq.load('C1234567890ABCDEFGHI');\n  ttq.page();\n}(window, document, 'ttq');\n</script>`);
+  check('Pixels: código do TikTok colado → ID detectado', (await page.getByTestId('tiktok-code-status').innerText()).includes('C1234567890ABCDEFGHI'));
+  await page.getByTestId('tiktok-enabled').check();
   await page.getByTestId('apply-suggestion').click();
   for (const k of ['cta_hero', 'form_open', 'form_step1_next', 'product_select', 'form_submit_click']) await page.getByTestId(`trigger-${k}-enabled`).check();
   await page.getByTestId('trigger-form_open-meta').selectOption('__custom__');
@@ -303,8 +310,10 @@ try {
   await page.getByTestId('save-tracking').click();
   await page.waitForFunction(() => /Configuração salva/.test(document.querySelector('[data-testid=tracking-msg]')?.textContent ?? ''));
   check('Pixels: configuração salva pelo painel', true);
+  const warnTxt = await page.getByTestId('tracking-warnings').innerText();
+  check('Pixels: avisa sobre eventos extras e endereço estranho no código colado', /ViewContent/.test(warnTxt) && /evil\.example\.com/.test(warnTxt), warnTxt);
   await page.reload(); await page.getByTestId('meta-pixel-id').waitFor();
-  check('Pixels: configuração persiste após recarregar', (await page.getByTestId('meta-pixel-id').inputValue()) === '123456789012345' && await page.getByTestId('trigger-cta_hero-enabled').isChecked() && await page.getByTestId('trigger-form_open-meta-custom').inputValue() === 'AbriuFormulario' && !(await page.getByTestId('trigger-cta_final-enabled').isChecked()));
+  check('Pixels: configuração persiste após recarregar', (await page.getByTestId('meta-code').inputValue()) === metaCode && (await page.getByTestId('meta-pixel-id').inputValue()) === '123456789012345' && await page.getByTestId('trigger-cta_hero-enabled').isChecked() && await page.getByTestId('trigger-form_open-meta-custom').inputValue() === 'AbriuFormulario' && !(await page.getByTestId('trigger-cta_final-enabled').isChecked()));
   check('Pixels: config pública só expõe gatilhos ativos', await (async () => { const t = (await (await fetch(`${BASE}/api/config/public`)).json()).tracking; return !!t && !!t.triggers.cta_hero && !t.triggers.cta_final && t.triggers.form_open.meta === 'AbriuFormulario' && !t.triggers.form_open.tiktok; })());
 
   const stubPixels = (c) => c.route(/connect\.facebook\.net|analytics\.tiktok\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: '/* stub do pixel */' }));
@@ -335,6 +344,7 @@ try {
     let q = await fb(pg);
     check('Pixels: Meta inicializa com o ID configurado e envia PageView', q.some((a) => a[0] === 'init' && a[1] === '123456789012345') && q.some((a) => a[0] === 'track' && a[1] === 'PageView'));
     check('Pixels: TikTok inicializa e envia page', (await tt(pg)).some((a) => a[0] === 'page'));
+    check('Segurança: o código colado NÃO é executado nem inserido no site', await pg.evaluate(() => window.__SNIPPET_RAN === undefined && ![...document.scripts].some((x) => x.textContent.includes('evil.example.com'))));
     check('Pixels: scripts oficiais solicitados (e permitidos pela CSP)', await pg.evaluate(() => [...document.scripts].some((s) => s.src.includes('connect.facebook.net/en_US/fbevents.js')) && [...document.scripts].some((s) => s.src.includes('analytics.tiktok.com/i18n/pixel/events.js?sdkid=C1234567890ABCDEFGHI'))));
     const countName = async (name) => (await fb(pg)).filter((a) => (a[0] === 'track' || a[0] === 'trackCustom') && a[2]?.content_name === name).length;
     await pg.getByTestId(/^card-select-/).first().click(); await pg.getByTestId(/^card-select-/).first().click(); await pg.getByTestId(/^card-select-/).first().click();

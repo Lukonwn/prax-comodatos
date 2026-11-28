@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { api } from '../../services/api';
+import { readPixelCode } from '../../utils/pixelCode';
 import type { TrackingAdminConfig, TrackingTriggerInfo } from '../../types';
 
 interface Payload { config: TrackingAdminConfig; triggers: TrackingTriggerInfo[]; groups: { slug: string; label: string }[]; events: { meta: string[]; tiktok: string[] } }
@@ -32,6 +33,7 @@ export function TrackingPage() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [warnings, setWarnings] = useState<string[]>([]);
 
   useEffect(() => { api.get<Payload>('/api/admin/tracking').then((d) => { setData(d); setCfg(d.config); }).catch((e) => setMsg({ ok: false, text: e.message })); }, []);
 
@@ -58,8 +60,8 @@ export function TrackingPage() {
   const save = async () => {
     setBusy(true); setMsg(null);
     try {
-      const r = await api.put<{ config: TrackingAdminConfig }>('/api/admin/tracking', cfg);
-      setCfg(r.config); setDirty(false);
+      const r = await api.put<{ config: TrackingAdminConfig; warnings: string[] }>('/api/admin/tracking', cfg);
+      setCfg(r.config); setDirty(false); setWarnings(r.warnings ?? []);
       setMsg({ ok: true, text: 'Configuração salva. Já vale no site, sem novo deploy.' });
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }); } finally { setBusy(false); }
   };
@@ -70,16 +72,33 @@ export function TrackingPage() {
       <p className="mt-1 max-w-2xl text-sm text-petroleo/60">Conecte o Pixel da Meta (Facebook/Instagram Ads) e o do TikTok Ads e escolha quais botões e etapas do cadastro disparam cada evento de conversão. As mudanças valem na hora, sem novo deploy.</p>
 
       <section className="mt-6 grid gap-4 lg:grid-cols-2">
-        {([['meta', 'Meta Pixel (Facebook / Instagram)', 'ID do Pixel (somente números)', '123456789012345', 'Gerenciador de Eventos da Meta → seu Pixel → ID.'],
-           ['tiktok', 'TikTok Pixel', 'ID do Pixel (letras e números)', 'C1234567890ABCDEFGHI', 'TikTok Ads → Ativos → Eventos → seu Pixel → ID.']] as const).map(([p, title, label, ph, help]) => (
+        {([['meta', 'Meta Pixel (Facebook / Instagram)', 'ID do Pixel (somente números)', '123456789012345', 'Gerenciador de Eventos da Meta → seu Pixel → ID.', '<!-- Meta Pixel Code -->\n<script>\n!function(f,b,e,v,n,t,s)...\nfbq(\'init\', \'SEU_ID\');\nfbq(\'track\', \'PageView\');\n</script>'],
+           ['tiktok', 'TikTok Pixel', 'ID do Pixel (letras e números)', 'C1234567890ABCDEFGHI', 'TikTok Ads → Ativos → Eventos → seu Pixel → ID.', '<script>\n!function (w, d, t) {...\n  ttq.load(\'SEU_ID\');\n  ttq.page();\n}(window, document, \'ttq\');\n</script>']] as const).map(([p, title, label, ph, help, codePh]) => (
           <div key={p} className="card space-y-3 p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-lg font-extrabold">{title}</h2>
               <label className="flex cursor-pointer items-center gap-2 text-sm font-bold"><input type="checkbox" className="h-5 w-5 accent-[#C58B55]" checked={cfg[p].enabled} data-testid={`${p}-enabled`} onChange={(e) => update((c) => { c[p].enabled = e.target.checked; return c; })} />Ativo</label>
             </div>
-            <label className="block"><span className="field-label">{label}</span>
-              <input className="field font-mono" inputMode={p === 'meta' ? 'numeric' : 'text'} autoComplete="off" placeholder={ph} value={cfg[p].pixelId} data-testid={`${p}-pixel-id`} onChange={(e) => update((c) => { c[p].pixelId = e.target.value.trim(); return c; })} />
-              <span className="mt-1 block text-xs text-petroleo/55">{help}</span></label>
+            {(() => {
+              const info = readPixelCode(p, cfg[p].code);
+              const fromCode = Boolean(info.id);
+              return (
+                <>
+                  <label className="block"><span className="field-label">{label}</span>
+                    <input className="field font-mono" inputMode={p === 'meta' ? 'numeric' : 'text'} autoComplete="off" placeholder={ph} value={fromCode ? info.id! : cfg[p].pixelId} readOnly={fromCode} data-testid={`${p}-pixel-id`} onChange={(e) => update((c) => { c[p].pixelId = e.target.value.trim(); return c; })} />
+                    <span className="mt-1 block text-xs text-petroleo/55">{fromCode ? 'Preenchido automaticamente a partir do código abaixo.' : help}</span></label>
+                  <label className="block"><span className="field-label">Código completo do pixel (opcional)</span>
+                    <textarea className="field min-h-[9rem] font-mono !text-xs" spellCheck={false} autoCapitalize="none" autoCorrect="off" value={cfg[p].code} data-testid={`${p}-code`} placeholder={codePh}
+                      onChange={(e) => update((c) => { c[p].code = e.target.value; const r = readPixelCode(p, e.target.value); if (r.id) c[p].pixelId = r.id; return c; })} />
+                  </label>
+                  {cfg[p].code.trim() && (info.error
+                    ? <p role="alert" className="text-sm font-semibold text-red-700" data-testid={`${p}-code-status`}>{info.error}</p>
+                    : <p className="text-sm font-semibold text-emerald-700" data-testid={`${p}-code-status`}>✓ ID detectado no código: <span className="font-mono">{info.id}</span>{info.extras.length > 0 && <span className="mt-1 block font-normal text-amber-800">Eventos extras no código ({info.extras.join(', ')}) não são executados; use os gatilhos abaixo.</span>}</p>)}
+                  <p className="text-xs leading-relaxed text-petroleo/55">Por segurança, o código não é inserido no HTML nem executado: o site lê o <b>ID do pixel</b> e carrega o script oficial (início do carregamento + PageView), respeitando o aviso de cookies.</p>
+                  {cfg[p].code && <button type="button" className="btn-outline btn-sm" onClick={() => update((c) => { c[p].code = ''; return c; })}>Limpar código</button>}
+                </>
+              );
+            })()}
           </div>
         ))}
       </section>
@@ -128,6 +147,11 @@ export function TrackingPage() {
         {dirty && !msg && <span className="text-sm font-semibold text-amber-700">Alterações não salvas</span>}
         {msg && <span role="status" className={`text-sm font-semibold ${msg.ok ? 'text-emerald-700' : 'text-red-700'}`} data-testid="tracking-msg">{msg.text}</span>}
       </div>
+      {warnings.length > 0 && (
+        <ul role="status" className="mt-3 space-y-1.5 rounded-xl bg-amber-50 p-4 text-sm font-medium text-amber-900 ring-1 ring-amber-300/60" data-testid="tracking-warnings">
+          {warnings.map((w) => <li key={w}><b>Atenção:</b> {w}</li>)}
+        </ul>
+      )}
     </div>
   );
 }

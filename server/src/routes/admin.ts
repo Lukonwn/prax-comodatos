@@ -133,12 +133,12 @@ adminRouter.get('/tracking', asyncHandler(async (_req, res) => {
 }));
 
 adminRouter.put('/tracking', asyncHandler(async (req, res) => {
-  const cfg = validateTracking(trackingSchema.parse(req.body));
+  const { cfg, warnings } = validateTracking(trackingSchema.parse(req.body));
   await saveTracking(cfg, req.admin!.adminId);
   const active = Object.entries(cfg.triggers).filter(([, t]) => t.enabled).map(([k]) => k);
   await writeAudit({ entityType: 'settings', action: 'tracking.updated', actorType: 'admin', actorAdminId: req.admin!.adminId, actorLabel: req.admin!.email,
-    details: { meta: cfg.meta.enabled, tiktok: cfg.tiktok.enabled, requireConsent: cfg.requireConsent, triggers: active } });
-  res.json({ config: await getTracking() });
+    details: { meta: cfg.meta.enabled, tiktok: cfg.tiktok.enabled, metaCode: Boolean(cfg.meta.code), tiktokCode: Boolean(cfg.tiktok.code), requireConsent: cfg.requireConsent, triggers: active } });
+  res.json({ config: await getTracking(), warnings });
 }));
 
 // ---- Diagnóstico ----
