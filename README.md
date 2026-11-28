@@ -99,9 +99,13 @@ Helmet + CSP restritiva · senhas com scrypt · sessão opaca (hash SHA-256 no b
 
 Paleta `#142C38` · `#204858` · `#C58B55` · `#F5F5F5` · `#E8E4DC`; Manrope (títulos) e Inter (texto). O símbolo foi redesenhado em SVG a partir de `docs/brand-reference.png` (`client/public/images/logo-*.svg`, `favicon.svg`; versões para fundo claro e escuro).
 
+## Fotografias
+
+O catálogo, o hero e a seção institucional usam fotografias WebP em `client/public/images/`. O guia completo (nomes, padrão fotográfico, prompts e como instalar com `npm run photos`) está em [`docs/fotografias.md`](docs/fotografias.md). Sem fotos, o site usa imagens provisórias; imagens enviadas pelo painel têm prioridade.
+
 ## Pendências reais
 
-- **Fotografias dos equipamentos:** o catálogo inicial usa ilustrações geradas em SVG com a identidade PRAX (não há fotos reais no repositório). Substitua pelo painel em *Equipamentos → Editar → Imagem*.
+- **Fotografias dos equipamentos:** ainda não há fotos reais no repositório; o catálogo usa ilustrações provisórias. Siga `docs/fotografias.md` (`npm run photos`) ou envie pelo painel em *Equipamentos → Editar → Imagem*.
 - **Textos legais:** Política de Privacidade e Termos são um texto-base; precisam de revisão jurídica e dos dados do controlador (razão social, CNPJ, endereço, canal do encarregado) — não foram inventados.
 - **Contato institucional:** telefone, endereço e CNPJ não foram preenchidos; o WhatsApp aparece apenas quando configurado no painel.
 - **Link do app:** deve ser informado no painel.

@@ -83,12 +83,34 @@ try {
   // ---------- Home (desktop) ----------
   await page.goto(BASE);
   await page.waitForSelector('[data-testid=catalog] li');
-  check('Home: catálogo carregado do PostgreSQL (9 itens)', (await page.locator('[data-testid=catalog] li').count()) === 9);
-  check('Home: título e botão principal', (await page.locator('h1').innerText()).toUpperCase().includes('IMPULSIONAM'));
+  check('Home: catálogo carregado do PostgreSQL (11 itens em 4 grupos)', (await page.locator('[data-testid=catalog] li').count()) === 11);
+  check('Home: título e botão principal', (await page.locator('h1').innerText()).toUpperCase().includes('IMPULSIONAR'));
   check('Home: fontes corporativas carregadas', await page.evaluate(() => document.fonts.check('16px "Manrope Variable"') && document.fonts.check('16px "Inter Variable"')));
   await page.screenshot({ path: `${SHOTS}/01-home-desktop.png` });
   await page.locator('#equipamentos').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
   await page.screenshot({ path: `${SHOTS}/02-catalogo-desktop.png` });
+
+  check('Catálogo: nenhum card sem imagem ("Fotografia em breve")', (await page.getByText('Fotografia em breve').count()) === 0);
+  if (process.env.E2E_EXPECT_WEBP) {
+    const src = await page.locator('[data-testid=catalog] img[alt="Cooler"]').getAttribute('src');
+    check('Catálogo: fotografia .webp do repositório tem prioridade sobre o fallback', src === `/images/equipment/${process.env.E2E_EXPECT_WEBP}.webp`, String(src));
+  }
+  // ---------- Catálogo: seleção direto nos cards ----------
+  await page.getByTestId(/^card-select-/).nth(0).click(); await page.getByTestId(/^card-select-/).nth(4).click();
+  check('Catálogo: barra de seleção mostra a contagem', (await page.getByTestId('selection-bar').innerText()).includes('2'));
+  await page.screenshot({ path: `${SHOTS}/02b-selecao-barra.png` });
+  await page.getByTestId('selection-cta').click();
+  await page.getByPlaceholder('00.000.000/0000-00').fill(C.ok);
+  await page.waitForFunction((n) => document.querySelector('input[autocomplete="organization"]')?.value === n, 'Mercado Central E2E');
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: /Continuar/ }).click().catch(() => {});
+  await page.locator('input[type=email]').fill('a@b.com.br'); await page.locator('input[autocomplete="tel-national"]').fill('19987654321'); await page.getByLabel('Sim, já está aberto').check();
+  const n0 = page.locator('label:has-text("Número") input'); if (!(await n0.inputValue())) await n0.fill('1');
+  await page.getByRole('button', { name: /Continuar/ }).click();
+  await page.locator('select').first().selectOption('20k_50k'); await page.locator('label:has-text("Horário de funcionamento") input').fill('Seg a Sáb 8h às 20h');
+  await page.getByRole('button', { name: /Continuar/ }).click();
+  await page.getByTestId('equipment-options').waitFor();
+  check('Catálogo: itens escolhidos na vitrine chegam pré-selecionados no formulário', (await page.locator('[data-testid=selection-summary] li').count()) === 2);
+  await page.keyboard.press('Escape'); await page.reload(); await page.waitForSelector('[data-testid=catalog] li');
 
   // ---------- Digitação real: o foco não pode sair do campo a cada tecla ----------
   await page.getByTestId('hero-cta').click();
@@ -228,7 +250,7 @@ try {
   // reflexo no site público + botão de download sem novo deploy
   await page.goto(BASE); await page.waitForSelector('[data-testid=catalog] li');
   check('Público: novo equipamento aparece no site automaticamente', (await page.locator('[data-testid=catalog]').innerText()).includes('Freezer Horizontal E2E'));
-  const imgOk = await page.evaluate(async () => { const im = [...document.querySelectorAll('[data-testid=catalog] img')].pop(); await im.decode().catch(() => 0); return im.naturalWidth > 0; });
+  const imgOk = await page.evaluate(async () => { const im = document.querySelector('[data-testid=catalog] img[alt="Freezer Horizontal E2E"]'); await im.decode().catch(() => 0); return im.naturalWidth > 0; });
   check('Público: imagem enviada é servida pelo backend', imgOk);
 
   // aprovado novamente agora com link configurado

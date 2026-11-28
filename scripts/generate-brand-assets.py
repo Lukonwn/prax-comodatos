@@ -121,7 +121,23 @@ def chair():
         b += f'<rect x="{x}" y="176" width="12" height="96" fill="url(#body)"/>'
     return svg(b)
 
+def freezer():
+    b = f'<rect x="45" y="150" width="310" height="120" rx="10" fill="url(#body)"/><rect x="45" y="150" width="310" height="10" fill="{COPPER}"/>'
+    b += f'<path d="M55 150 L66 108 L334 108 L345 150 Z" fill="url(#glass)"/><rect x="66" y="128" width="268" height="3" fill="{PET}" opacity=".3"/>'
+    b += f'<rect x="170" y="182" width="60" height="6" rx="3" fill="{WHITE}" opacity=".85"/>'
+    b += f'<text x="200" y="240" text-anchor="middle" font-family="Manrope, Arial, sans-serif" font-weight="800" font-size="20" letter-spacing="5" fill="{WHITE}">PRAX</text>'
+    b += f'<circle cx="80" cy="278" r="9" fill="{PET}"/><circle cx="320" cy="278" r="9" fill="{PET}"/>'
+    return svg(b)
+
+def countertop():
+    b = f'<rect x="120" y="70" width="160" height="190" rx="8" fill="url(#body)"/><rect x="120" y="70" width="160" height="16" fill="{PET}"/><rect x="120" y="84" width="160" height="3" fill="{COPPER}"/>'
+    b += f'<rect x="128" y="94" width="144" height="150" rx="4" fill="url(#glass)"/>'
+    for sy in (100, 150, 198): b += bottles(134, sy, 132, 36, sy % 3) + f'<rect x="130" y="{sy + 38}" width="140" height="3" fill="{PET}" opacity=".3"/>'
+    b += f'<rect x="130" y="258" width="14" height="10" fill="{PET}"/><rect x="256" y="258" width="14" height="10" fill="{PET}"/>'
+    return svg(b)
+
 for name, content in {
+    'freezer-horizontal': freezer(), 'expositor-balcao': countertop(),
     'geladeira-1-porta': fridge(1), 'geladeira-2-portas': fridge(2), 'geladeira-3-portas': fridge(3),
     'balcao-refrigerado': counter(), 'expositor': display(), 'cooler': cooler(), 'post-mix': postmix(), 'mesa': table(), 'cadeira': chair(),
 }.items():

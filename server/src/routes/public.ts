@@ -9,7 +9,7 @@ import { createRegistration, getPublicByProtocol, registrationSchema } from '../
 import { isValidCnpj, normalizeCnpj } from '../utils/cnpj';
 import { isValidCep, normalizeCep } from '../utils/cep';
 import { ApiError } from '../utils/errors';
-import { CATEGORIES } from '../utils/categories';
+import { CATEGORIES, CATEGORY_GROUPS } from '../utils/categories';
 import { PROTOCOL_REGEX } from '../utils/protocol';
 
 export const publicRouter = Router();
@@ -26,7 +26,7 @@ publicRouter.get('/config/public', asyncHandler(async (_req, res) => {
 
 publicRouter.get('/equipment', asyncHandler(async (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ categories: CATEGORIES, items: await equipment.listPublic() });
+  res.json({ categories: CATEGORIES, groups: CATEGORY_GROUPS, items: await equipment.listPublic() });
 }));
 
 publicRouter.get('/equipment/:id/image', asyncHandler(async (req, res) => {

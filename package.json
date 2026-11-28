@@ -18,9 +18,11 @@
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "test": "npm run test -w server",
     "e2e": "node e2e/run.mjs",
-    "assets": "python3 scripts/generate-brand-assets.py"
+    "assets": "python3 scripts/generate-brand-assets.py",
+    "photos": "node scripts/optimize-photos.mjs"
   },
   "devDependencies": {
-    "concurrently": "^9.2.5"
+    "concurrently": "^9.2.5",
+    "sharp": "^0.35.6"
   }
 }

@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Modal } from '../Modal';
 import { Icon } from '../Icon';
 import { ResultView } from './ResultView';
+import { Photo } from '../Photo';
+import { equipmentSources } from '../../utils/photos';
 import { api, ApiRequestError } from '../../services/api';
 import { useEquipment } from '../../hooks/useEquipment';
 import type { RegistrationStatus } from '../../types';
@@ -57,9 +59,11 @@ function validate(step: number, f: Form): Errors {
   return e;
 }
 
-export function RegistrationModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function RegistrationModal({ open, onClose, selected: selectedIds, setSelected }: { open: boolean; onClose: () => void; selected: number[]; setSelected: (ids: number[]) => void }) {
   const [step, setStep] = useState(0);
-  const [form, setForm] = useState<Form>(EMPTY);
+  const [formState, setForm] = useState<Form>(EMPTY);
+  // A seleção de equipamentos vive no contexto: pode ser feita no catálogo antes de abrir o formulário.
+  const form: Form = { ...formState, equipmentIds: selectedIds };
   const [errors, setErrors] = useState<Errors>({});
   const [cnpjLookup, setCnpjLookup] = useState<Lookup>('idle');
   const [cepLookup, setCepLookup] = useState<Lookup>('idle');
@@ -73,7 +77,8 @@ export function RegistrationModal({ open, onClose }: { open: boolean; onClose: (
   useEffect(() => { bodyRef.current?.scrollTo({ top: 0 }); }, [step, result]);
 
   const set = <K extends keyof Form>(k: K, v: Form[K]) => {
-    setForm((f) => ({ ...f, [k]: v }));
+    if (k === 'equipmentIds') setSelected(v as number[]);
+    else setForm((f) => ({ ...f, [k]: v }));
     setErrors((e) => (e[k] ? { ...e, [k]: undefined } : e));
   };
 
@@ -147,6 +152,7 @@ export function RegistrationModal({ open, onClose }: { open: boolean; onClose: (
       });
       setResult(r);
       setForm(EMPTY);
+      setSelected([]);
       setStep(0);
       setCnpjLookup('idle');
       setCepLookup('idle');
@@ -267,22 +273,20 @@ export function RegistrationModal({ open, onClose }: { open: boolean; onClose: (
                 <p className="text-sm text-petroleo/70">Selecione um ou mais equipamentos de interesse.</p>
                 {eqLoading && <p className="mt-6 text-sm text-petroleo/60">Carregando equipamentos…</p>}
                 {eqError && <p className="field-error mt-6">Não foi possível carregar os equipamentos. Feche e tente novamente.</p>}
-                <ul className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-3" data-testid="equipment-options">
+                <ul className="mt-4 grid gap-4 sm:grid-cols-2" data-testid="equipment-options">
                   {items.map((it) => {
                     const on = form.equipmentIds.includes(it.id);
                     return (
                       <li key={it.id}>
                         <button type="button" role="checkbox" aria-checked={on} onClick={() => toggleEquipment(it.id)} data-testid={`eq-${it.id}`}
                           className={`group relative flex h-full w-full flex-col overflow-hidden rounded-xl border-2 bg-white text-left transition ${on ? 'border-cobre shadow-lift' : 'border-petroleo/10 hover:border-petroleo/30'}`}>
-                          <span className="aspect-[4/3] w-full overflow-hidden bg-areia/50">
-                            {it.imageUrl && <img src={it.imageUrl} alt={it.name} loading="lazy" className="h-full w-full object-cover" />}
+                          <span className="block aspect-[4/3] w-full overflow-hidden bg-gradient-to-b from-white to-areia/70 p-2">
+                            <Photo srcs={equipmentSources(it)} alt={it.name} />
                           </span>
-                          <span className="flex flex-1 flex-col p-3">
+                          <span className="flex flex-1 flex-col border-t border-petroleo/10 p-3.5">
                             <span className="text-sm font-bold leading-snug">{it.name}</span>
-                            <span className="mt-1 line-clamp-3 text-xs text-petroleo/65">{it.description}</span>
-                          </span>
-                          <span className={`absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full border-2 transition ${on ? 'border-cobre bg-cobre text-petroleo' : 'border-petroleo/30 bg-white/90 text-transparent'}`}>
-                            <Icon name="check" size={16} strokeWidth={3} />
+                            <span className="mt-1 text-xs leading-relaxed text-petroleo/65">{it.description}</span>
+                            <span className={`mt-3 inline-flex w-fit items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${on ? 'bg-cobre text-petroleo' : 'bg-petroleo/5 text-petroleo/70'}`}>{on ? <><Icon name="check" size={13} strokeWidth={3} /> Selecionado</> : 'Toque para selecionar'}</span>
                           </span>
                         </button>
                       </li>

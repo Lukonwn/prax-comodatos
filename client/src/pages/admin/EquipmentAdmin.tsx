@@ -2,16 +2,15 @@ import { FormEvent, useCallback, useEffect, useState } from 'react';
 import { Icon } from '../../components/Icon';
 import { Modal } from '../../components/Modal';
 import { api } from '../../services/api';
+import { useEquipment } from '../../hooks/useEquipment';
+import { Photo } from '../../components/Photo';
+import { equipmentSources } from '../../utils/photos';
 import type { AdminEquipmentItem, Category } from '../../types';
 
-const CATEGORIES: Category[] = [
-  { slug: 'geladeira-1-porta', label: 'Geladeira vertical de uma porta' }, { slug: 'geladeira-2-portas', label: 'Geladeira vertical de duas portas' },
-  { slug: 'geladeira-3-portas', label: 'Geladeira vertical de três portas' }, { slug: 'balcao-refrigerado', label: 'Balcão refrigerado' },
-  { slug: 'expositor', label: 'Expositor' }, { slug: 'cooler', label: 'Cooler' }, { slug: 'post-mix', label: 'Post-Mix' },
-  { slug: 'mesa', label: 'Mesa' }, { slug: 'cadeira', label: 'Cadeira' },
-];
+let CATEGORIES: Category[] = [];
 
 export function EquipmentAdmin() {
+  CATEGORIES = useEquipment().categories;
   const [items, setItems] = useState<AdminEquipmentItem[] | null>(null);
   const [error, setError] = useState('');
   const [editing, setEditing] = useState<AdminEquipmentItem | 'new' | null>(null);
@@ -41,7 +40,7 @@ export function EquipmentAdmin() {
       <ul className="mt-6 space-y-3" data-testid="equipment-list">
         {items?.map((it, idx) => (
           <li key={it.id} className={`card flex flex-wrap items-center gap-4 p-3 sm:flex-nowrap ${it.active ? '' : 'opacity-60'}`}>
-            <img src={it.imageUrl ?? ''} alt="" className="h-16 w-24 shrink-0 rounded-lg bg-areia object-cover" />
+            <div className="h-16 w-24 shrink-0 overflow-hidden rounded-lg bg-areia"><Photo srcs={equipmentSources(it)} alt={it.name} /></div>
             <div className="min-w-0 flex-1">
               <p className="truncate font-bold">{it.name}</p>
               <p className="truncate text-xs text-petroleo/60">{CATEGORIES.find((c) => c.slug === it.category)?.label} · {it.requests} solicitação(ões)</p>
@@ -63,7 +62,7 @@ export function EquipmentAdmin() {
 }
 
 function EquipmentForm({ item, onClose, onSaved }: { item: AdminEquipmentItem | 'new' | null; onClose: () => void; onSaved: () => void }) {
-  const [name, setName] = useState(''); const [description, setDescription] = useState(''); const [category, setCategory] = useState(CATEGORIES[0].slug);
+  const [name, setName] = useState(''); const [description, setDescription] = useState(''); const [category, setCategory] = useState('geladeira-1-porta');
   const [active, setActive] = useState(true); const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState<string | null>(null);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false);
   const isNew = item === 'new';
@@ -71,7 +70,7 @@ function EquipmentForm({ item, onClose, onSaved }: { item: AdminEquipmentItem | 
   useEffect(() => {
     if (!item) return;
     const e = item === 'new' ? null : item;
-    setName(e?.name ?? ''); setDescription(e?.description ?? ''); setCategory(e?.category ?? CATEGORIES[0].slug); setActive(e?.active ?? true);
+    setName(e?.name ?? ''); setDescription(e?.description ?? ''); setCategory(e?.category ?? 'geladeira-1-porta'); setActive(e?.active ?? true);
     setFile(null); setPreview(e?.imageUrl ?? null); setError('');
   }, [item]);
   useEffect(() => { if (!file) return; const u = URL.createObjectURL(file); setPreview(u); return () => URL.revokeObjectURL(u); }, [file]);

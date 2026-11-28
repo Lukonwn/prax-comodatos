@@ -5,7 +5,8 @@ export interface PublicConfig {
   appDownload: { enabled: boolean; url: string | null };
   whatsappUrl: string | null;
 }
-export interface Category { slug: string; label: string }
+export interface Category { slug: string; label: string; group?: string }
+export interface CategoryGroup { slug: string; label: string; text: string }
 export interface EquipmentItem { id: number; name: string; description: string; category: string; imageUrl: string | null }
 export interface AdminEquipmentItem extends EquipmentItem { active: boolean; sortOrder: number; requests: number }
 

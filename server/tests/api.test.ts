@@ -83,9 +83,12 @@ describe('rotas públicas', () => {
   });
   it('catálogo vem do PostgreSQL com categorias', async () => {
     const r = await request(app).get('/api/equipment');
-    expect(r.body.items).toHaveLength(9);
-    expect(r.body.categories).toHaveLength(9);
+    expect(r.body.items).toHaveLength(11);
+    expect(r.body.categories).toHaveLength(11);
+    expect(r.body.groups).toHaveLength(4);
+    expect(new Set(r.body.items.map((i: any) => i.category)).size).toBe(11);
     expect(r.body.items[0]).toMatchObject({ name: 'Geladeira vertical 1 porta', category: 'geladeira-1-porta' });
+    expect(r.body.items.map((i: any) => i.category)).toEqual(expect.arrayContaining(['freezer-horizontal', 'expositor-refrigerado', 'expositor-balcao']));
   });
   it('rota inexistente em /api devolve 404 JSON', async () => {
     expect((await request(app).get('/api/nada')).status).toBe(404);

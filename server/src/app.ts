@@ -43,7 +43,8 @@ export function createApp() {
     app.use(express.static(config.clientDist, { index: false, maxAge: '1h', setHeaders: (res, p) => {
       if (p.includes(`${path.sep}assets${path.sep}`)) res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
     } }));
-    app.get('*', (_req, res) => {
+    app.get('*', (req, res, next) => {
+      if (path.extname(req.path)) return next(); // arquivo inexistente: 404 real (permite fallback de imagens no cliente)
       res.set('Cache-Control', 'no-cache');
       res.sendFile(index);
     });
