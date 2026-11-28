@@ -48,19 +48,23 @@ function loadScript(src: string) {
 export function initPixels(c: PublicTracking, opts: { hold: boolean }) {
   if (loaded) return;
   loaded = true;
-  sendAllowed = !opts.hold;
-  if (c.meta) {
+  // O servidor já escreve o código oficial no <head> (para verificadores que não executam JavaScript) e marca window.__praxHold.
+  const preHold = (w as unknown as { __praxHold?: boolean }).__praxHold;
+  const hold = preHold === undefined ? opts.hold : preHold;
+  sendAllowed = !hold;
+  if (c.meta && !(w.fbq && w.fbq.loaded)) {
     if (!w.fbq) {
       const n = function (this: unknown) { /* eslint-disable-next-line prefer-rest-params */ const a = arguments; if (n.callMethod) n.callMethod.apply(n, a as unknown as unknown[]); else (n.queue as unknown[]).push(a); } as unknown as NonNullable<Win['fbq']>;
       w.fbq = n; if (!w._fbq) w._fbq = n; n.queue = []; n.loaded = true;
       (n as unknown as Record<string, unknown>).push = n; (n as unknown as Record<string, unknown>).version = '2.0';
       loadScript('https://connect.facebook.net/en_US/fbevents.js');
     }
-    if (opts.hold) w.fbq!('consent', 'revoke'); // antes do init, conforme a documentação da Meta
+    if (hold) w.fbq!('consent', 'revoke'); // antes do init, conforme a documentação da Meta
     w.fbq!('init', c.meta.pixelId);
-    if (!opts.hold) w.fbq!('track', 'PageView'); // com bloqueio, o PageView sai quando o visitante aceitar
+    if (!hold) w.fbq!('track', 'PageView'); // com bloqueio, o PageView sai quando o visitante aceitar
   }
-  if (c.tiktok) {
+  const ttReady = (id: string) => Boolean(w.ttq && (w.ttq as unknown as { _i?: Record<string, unknown> })._i?.[id]);
+  if (c.tiktok && !ttReady(c.tiktok.pixelId)) {
     const t = 'ttq';
     w.TiktokAnalyticsObject = t;
     const ttq = (w[t as 'ttq'] = (w[t as 'ttq'] || []) as NonNullable<Win['ttq']>) as unknown as Record<string, unknown> & unknown[];
@@ -68,8 +72,8 @@ export function initPixels(c: PublicTracking, opts: { hold: boolean }) {
     const defer = (target: Record<string, unknown> & unknown[], m: string) => { target[m] = (...a: unknown[]) => { target.push([m, ...a]); }; };
     methods.forEach((m) => defer(ttq, m));
     const id = c.tiktok.pixelId;
-    if (opts.hold) (ttq.holdConsent as AnyFn)();
-    ttq._i = {}; (ttq._i as Record<string, unknown>)[id] = [];
+    if (hold) (ttq.holdConsent as AnyFn)();
+    ttq._i = (ttq._i as Record<string, unknown>) || {}; (ttq._i as Record<string, unknown>)[id] = [];
     loadScript(`https://analytics.tiktok.com/i18n/pixel/events.js?sdkid=${encodeURIComponent(id)}&lib=${t}`);
     (ttq.page as AnyFn)();
   }

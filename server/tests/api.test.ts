@@ -1,6 +1,9 @@
 import http from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { createApp } from '../src/app';
 import { config } from '../src/config';
 import { closePool, query } from '../src/database/pool';
@@ -489,6 +492,57 @@ describe('painel administrativo', () => {
     expect((await put({ ...base, meta: { ...base.meta, code: metaCode.replace('<!--', 'x').padEnd(25000, ' ') } })).status).toBe(400); // grande demais
     // limpa
     expect((await put({ requireConsent: true, meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} })).status).toBe(200);
+  });
+  it('pixels no <head> do HTML (para verificadores que não executam JavaScript), com CSP por nonce', async () => {
+    const put = (b: any) => agent.put('/api/admin/tracking').set('x-csrf-token', csrf).send(b);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'prax-dist-'));
+    fs.writeFileSync(path.join(dir, 'index.html'), '<!doctype html><html><head><title>PRAX</title></head><body><div id="root"></div></body></html>');
+    const prev = config.clientDist; config.clientDist = dir;
+    try {
+      const htmlApp = createApp();
+      const off = { requireConsent: true, consentMode: 'hold', meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} };
+      const on = { ...off, meta: { enabled: true, pixelId: '2035882430423338', code: '' }, tiktok: { enabled: true, pixelId: 'D7ABC123XYZ456789012', code: '' } };
+
+      await put(off);
+      expect((await request(htmlApp).get('/')).text).not.toContain('fbq');
+
+      await put(on); // modo "hold": carrega bloqueado
+      const r = await request(htmlApp).get('/');
+      const head = r.text.slice(0, r.text.indexOf('</head>'));
+      expect(head).toContain("fbq('init','2035882430423338')");
+      expect(head).toContain('connect.facebook.net/en_US/fbevents.js');
+      expect(head).toContain("fbq('consent','revoke')");
+      expect(head).not.toContain("fbq('track','PageView')"); // sem consentimento não envia
+      expect(head).toContain("ttq.holdConsent();ttq.load('D7ABC123XYZ456789012');ttq.page();");
+      expect(head).toContain('analytics.tiktok.com/i18n/pixel/events.js');
+      expect(head).not.toContain('<noscript>');
+      // cada bloco de script é JavaScript válido (pega erro de sintaxe no código gerado)
+      for (const m of head.matchAll(/<script nonce="[^"]+">([\s\S]*?)<\/script>/g)) expect(() => new Function(m[1])).not.toThrow();
+      expect(head).toContain("ttq.load('D7ABC123XYZ456789012');ttq.page();}(window,document,'ttq');");
+      const nonce = /<script nonce="([^"]+)">/.exec(r.text)![1];
+      expect(String(r.headers['content-security-policy'])).toContain(`'nonce-${nonce}'`);
+      expect(String(r.headers['content-security-policy'])).not.toMatch(/script-src[^;]*unsafe-inline/);
+      const r2 = await request(htmlApp).get('/'); // nonce novo a cada requisição
+      expect(/<script nonce="([^"]+)">/.exec(r2.text)![1]).not.toBe(nonce);
+      expect((await request(htmlApp).get('/privacidade')).text).toContain("fbq('init'"); // qualquer rota da SPA
+
+      await put({ ...on, consentMode: 'after' }); // modo restrito: nada no HTML
+      expect((await request(htmlApp).get('/')).text).not.toMatch(/fbq|ttq/);
+
+      await put({ ...on, requireConsent: false }); // sem exigir consentimento: código base completo
+      const full = (await request(htmlApp).get('/')).text;
+      expect(full).toContain("fbq('init','2035882430423338');fbq('track','PageView');");
+      expect(full).not.toContain('consent');
+      expect(full).toContain('facebook.com/tr?id=2035882430423338&ev=PageView&noscript=1');
+
+      await put({ ...off, meta: { enabled: true, pixelId: '2035882430423338', code: '' } }); // só Meta
+      const onlyMeta = (await request(htmlApp).get('/')).text;
+      expect(onlyMeta).toContain("fbq('init'"); expect(onlyMeta).not.toContain('ttq.load(');
+      await put(off);
+    } finally {
+      config.clientDist = prev;
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
   it('logout encerra a sessão', async () => {
     expect((await agent.post('/api/admin/auth/logout').set('x-csrf-token', csrf)).status).toBe(200);

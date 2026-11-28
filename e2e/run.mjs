@@ -316,9 +316,29 @@ try {
   check('Pixels: configuração persiste após recarregar', (await page.getByTestId('meta-code').inputValue()) === metaCode && (await page.getByTestId('meta-pixel-id').inputValue()) === '123456789012345' && await page.getByTestId('trigger-cta_hero-enabled').isChecked() && await page.getByTestId('trigger-form_open-meta-custom').inputValue() === 'AbriuFormulario' && !(await page.getByTestId('trigger-cta_final-enabled').isChecked()));
   check('Pixels: config pública só expõe gatilhos ativos', await (async () => { const t = (await (await fetch(`${BASE}/api/config/public`)).json()).tracking; return !!t && !!t.triggers.cta_hero && !t.triggers.cta_final && t.triggers.form_open.meta === 'AbriuFormulario' && !t.triggers.form_open.tiktok; })());
 
+  // verificador que NÃO executa JavaScript (lê só o HTML entregue pelo servidor)
+  {
+    const raw = await (await fetch(BASE)).text(); const head = raw.slice(0, raw.indexOf('</head>'));
+    check('Verificador sem JavaScript: o <head> do HTML já contém o código oficial do pixel da Meta', head.includes("fbq('init','123456789012345')") && head.includes('connect.facebook.net/en_US/fbevents.js'));
+    check('Verificador sem JavaScript: o <head> do HTML já contém o código oficial do pixel do TikTok', head.includes("ttq.load('C1234567890ABCDEFGHI')") && head.includes('analytics.tiktok.com/i18n/pixel/events.js'));
+    check('Segurança: o código do <head> é o gerado pelo servidor (não o texto colado) e usa nonce', !head.includes('evil.example.com') && !head.includes('__SNIPPET_RAN') && /<script nonce="[A-Za-z0-9+/=]+">/.test(head));
+    const deep = await (await fetch(`${BASE}/privacidade`)).text();
+    check('Verificador: o pixel está no HTML de qualquer página, não só da home', deep.includes("fbq('init','123456789012345')"));
+  }
   const stubPixels = (c) => c.route(/connect\.facebook\.net|analytics\.tiktok\.com/, (r) => r.fulfill({ status: 200, contentType: 'application/javascript', body: '/* stub do pixel */' }));
   const fb = (pg) => pg.evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.from(a)));
   const tt = (pg) => pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)));
+  // — o pixel precisa existir só com o HTML do servidor, mesmo que o JavaScript do site nem rode
+  {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
+    await c.route(/\/assets\/.*\.js/, (r) => r.abort()); // bloqueia todo o JS do aplicativo
+    const reqs = []; c.on('request', (r) => { if (/facebook|tiktok/.test(r.url())) reqs.push(r.url()); });
+    const pg = await c.newPage(); await pg.goto(BASE); await pg.waitForTimeout(600);
+    const q0 = await fb(pg); const t0 = await tt(pg);
+    check('Verificador com JS do site bloqueado: a Meta é iniciada pelo <head> (init com o ID, em modo bloqueado)', (await pg.evaluate(() => typeof window.fbq)) === 'function' && q0.some((a) => a[0] === 'init' && a[1] === '123456789012345') && q0.some((a) => a[0] === 'consent' && a[1] === 'revoke') && reqs.some((u) => /fbevents\.js/.test(u)));
+    check('Verificador com JS do site bloqueado: o TikTok é iniciado pelo <head> (sdkid correto)', t0.some((a) => a[0] === 'holdConsent') && reqs.some((u) => /sdkid=C1234567890ABCDEFGHI/.test(u)));
+    await c.close();
+  }
   // — visitante que RECUSA
   {
     const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
@@ -328,6 +348,7 @@ try {
     await pg.waitForTimeout(400);
     const qBefore = await pg.evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.from(a)));
     check('Detecção: antes do aceite o pixel da Meta JÁ está carregado (detectável pelo Pixel Helper / Testar eventos)', (await pg.evaluate(() => typeof window.fbq)) === 'function' && qBefore.some((a) => a[0] === 'init' && a[1] === '123456789012345') && reqs.some((u) => /fbevents\.js/.test(u)));
+    check('Sem duplicidade: o pixel da Meta é iniciado uma única vez (código do head + app)', qBefore.filter((a) => a[0] === 'init').length === 1);
     check('Detecção: antes do aceite o pixel do TikTok JÁ está carregado', reqs.some((u) => /analytics\.tiktok\.com\/i18n\/pixel\/events\.js\?sdkid=C1234567890ABCDEFGHI/.test(u)));
     check('Consentimento: carregado, mas BLOQUEADO — Meta revoga o consentimento antes do init e não envia PageView/eventos', qBefore.findIndex((a) => a[0] === 'consent' && a[1] === 'revoke') >= 0 && qBefore.findIndex((a) => a[0] === 'consent') < qBefore.findIndex((a) => a[0] === 'init') && !qBefore.some((a) => a[0] === 'track' || a[0] === 'trackCustom'));
     check('Consentimento: TikTok em espera (holdConsent) e sem eventos enviados', (await pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)).some((a) => a[0] === 'holdConsent'))) && !(await pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)).some((a) => a[0] === 'track'))));
@@ -349,6 +370,7 @@ try {
     await pg.getByTestId('consent-accept').click(); await pg.waitForFunction(() => window.fbq && window.ttq);
     await pg.waitForFunction(() => (window.fbq.queue ?? []).some((a) => a[0] === 'consent' && a[1] === 'grant'));
     let q = await fb(pg);
+    check('Sem duplicidade: um único PageView da Meta após o aceite', q.filter((a) => a[0] === 'track' && a[1] === 'PageView').length === 1);
     check('Consentimento: ao aceitar, Meta recebe grant e envia o PageView; TikTok libera (grantConsent)', q.findIndex((a) => a[0] === 'consent' && a[1] === 'grant') < q.findIndex((a) => a[0] === 'track' && a[1] === 'PageView') && (await tt(pg)).some((a) => a[0] === 'grantConsent'));
     check('Pixels: Meta inicializa com o ID configurado e envia PageView', q.some((a) => a[0] === 'init' && a[1] === '123456789012345') && q.some((a) => a[0] === 'track' && a[1] === 'PageView'));
     check('Pixels: TikTok inicializa e envia page', (await tt(pg)).some((a) => a[0] === 'page'));
@@ -405,6 +427,7 @@ try {
     const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
     const reqs = []; c.on('request', (r) => { if (/facebook|tiktok/.test(r.url())) reqs.push(r.url()); });
     const pg = await c.newPage(); await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor(); await pg.waitForTimeout(400);
+    check('Modo restrito: o HTML do servidor não traz nenhum código de pixel', !/fbq|ttq/.test(await (await fetch(BASE)).text()));
     check('Modo restrito: antes do aceite nada é carregado nem contatado', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0);
     await pg.getByTestId('consent-accept').click(); await pg.waitForFunction(() => window.fbq && window.ttq);
     const q2 = await fb(pg);

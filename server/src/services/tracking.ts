@@ -90,7 +90,17 @@ export function validateTracking(cfg: TrackingConfig): { cfg: TrackingConfig; wa
   return { cfg, warnings };
 }
 
+let htmlCache: { at: number; value: Awaited<ReturnType<typeof getPublicTracking>> } | null = null;
+/** Versão em cache curto (15 s) usada ao montar o <head> de cada página, para não consultar o banco a cada acesso. */
+export async function getTrackingForHtml() {
+  if (htmlCache && Date.now() - htmlCache.at < 15_000) return htmlCache.value;
+  const value = await getPublicTracking();
+  htmlCache = { at: Date.now(), value };
+  return value;
+}
+
 export async function saveTracking(cfg: TrackingConfig, adminId: number) {
+  htmlCache = null;
   await query(
     `INSERT INTO settings (key, value, updated_by) VALUES ($1,$2,$3)
      ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_by = EXCLUDED.updated_by`,
