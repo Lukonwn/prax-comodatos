@@ -27,26 +27,32 @@ export function Home() {
   return (
     <>
       {/* HERO */}
-      <section id="inicio" className="relative isolate overflow-hidden bg-petroleo text-branco">
-        {heroOk && <img src={HERO_PHOTO} alt="" fetchPriority="high" className="absolute inset-0 -z-20 h-full w-full object-cover" />}
-        <div className={`absolute inset-0 -z-10 ${heroOk ? 'bg-gradient-to-r from-petroleo via-petroleo/85 to-petroleo/20' : 'bg-gradient-to-br from-petroleo to-profundo'}`} />
-        <div className="container-prax flex min-h-[560px] items-center py-20 sm:min-h-[640px]">
+      <section id="inicio" className="relative isolate overflow-hidden bg-gradient-to-br from-petroleo to-profundo text-branco">
+        <div className={`container-prax grid items-center gap-10 py-14 sm:py-20 ${heroOk ? 'lg:grid-cols-[0.9fr_1.1fr] lg:gap-12' : ''}`}>
           <div className="max-w-2xl">
             <p className="eyebrow">Equipamentos e comodatos</p>
-            <h1 className="mt-4 text-4xl font-extrabold uppercase leading-[1.05] sm:text-5xl lg:text-6xl">
+            <h1 className="mt-4 text-4xl font-extrabold uppercase leading-[1.05] sm:text-5xl">
               Equipamentos para impulsionar o seu <span className="text-cobre">negócio.</span>
             </h1>
             <p className="mt-6 max-w-xl text-lg leading-relaxed text-branco/85">
               Soluções em equipamentos comerciais para mercados, bares, restaurantes e conveniências.
             </p>
-            <div className="mt-9 flex flex-col gap-3 sm:flex-row">
+            <div className="mt-9 flex flex-col gap-3 sm:flex-row lg:flex-col xl:flex-row [&>*]:whitespace-nowrap">
               <button type="button" className="btn-primary px-7 py-4" onClick={open} data-testid="hero-cta">Solicitar comodato <Icon name="arrowRight" size={18} /></button>
               <a href="#equipamentos" className="btn-ghost px-7 py-4 text-branco">Conhecer equipamentos</a>
             </div>
             <p className="mt-6 text-xs text-branco/60">Sujeito à análise cadastral. As condições comerciais são informadas após a análise.</p>
           </div>
+          {heroOk && (
+            <div className="relative">
+              <div className="absolute -inset-3 rounded-2xl bg-cobre/25 blur-2xl" aria-hidden="true" />
+              <img src={HERO_PHOTO} width={1920} height={1080} fetchPriority="high" decoding="async"
+                alt="Showroom PRAX com geladeiras expositoras de uma, duas e três portas, cooler, Post-Mix, balcão refrigerado, freezers, mesa e cadeiras"
+                className="relative aspect-video w-full rounded-2xl object-cover shadow-lift ring-1 ring-white/15" />
+            </div>
+          )}
         </div>
-        <div className="border-t border-white/10 bg-petroleo/80 backdrop-blur">
+        <div className="border-t border-white/10 bg-petroleo/80">
           <ul className="container-prax flex flex-wrap items-center justify-center gap-x-8 gap-y-2 py-4 text-xs font-bold uppercase tracking-[0.16em] text-branco/75">
             {SEGMENTS.map((s) => <li key={s} className="flex items-center gap-2"><span className="h-1.5 w-1.5 rounded-full bg-cobre" />{s}</li>)}
           </ul>

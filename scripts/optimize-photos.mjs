@@ -15,7 +15,7 @@ const SRC = arg('src', path.join(root, 'assets/photos-source'));
 const OUT = arg('out', path.join(root, 'client/public/images'));
 
 const PRESETS = {
-  equipment: { width: 1200, height: 900, fit: 'contain', background: '#ffffff', quality: 82 }, // 4:3, equipamento inteiro sobre branco
+  equipment: { width: 1200, height: 900, fit: 'contain', quality: 82 }, // 4:3, equipamento inteiro sobre branco
   hero: { width: 1920, height: 1080, fit: 'cover', position: 'attention', quality: 78 },
   about: { width: 900, height: 1200, fit: 'cover', position: 'attention', quality: 80 },
 };
@@ -34,7 +34,16 @@ for (const [kind, preset] of Object.entries(PRESETS)) {
     if (warn) small++;
     const { width, height, quality, ...rest } = preset;
     const out = path.join(OUT, kind, `${name}.webp`);
-    await sharp(path.join(dir, file)).rotate().resize(width, height, { ...rest, withoutEnlargement: false }).webp({ quality, effort: 5 }).toFile(out);
+    let img = sharp(path.join(dir, file)).rotate();
+    if (kind === 'equipment') {
+      // Equipamento inteiro (contain) sobre o próprio fundo desfocado: fotos de estúdio ficam brancas; recortes de ambiente ficam contínuos.
+      const buf = await img.toBuffer();
+      const bg = await sharp(buf).resize(width, height, { fit: 'cover' }).blur(28).modulate({ brightness: 0.92 }).toBuffer();
+      const fg = await sharp(buf).resize(width, height, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).png().toBuffer();
+      await sharp(bg).composite([{ input: fg }]).webp({ quality, effort: 5 }).toFile(out);
+    } else {
+      await img.resize(width, height, { ...rest }).webp({ quality, effort: 5 }).toFile(out);
+    }
     console.log(`${kind}/${file} → ${path.relative(root, out)} (${Math.round(statSync(out).size / 1024)} KB)${warn}`);
     done++;
   }
