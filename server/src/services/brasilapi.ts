@@ -71,6 +71,8 @@ async function fetchJson(url: string): Promise<any> {
     return await attempt(url);
   } catch (err) {
     if (err instanceof LookupError && (err.code === 'timeout' || (err.code === 'unavailable' && !/^HTTP 4/.test(err.detail ?? '')))) {
+      // A BrasilAPI responde 503 quando a Minha Receita (fonte) falha ou passa de 5 s; uma pausa curta costuma resolver.
+      await new Promise((r) => setTimeout(r, config.env === 'test' ? 10 : 900));
       try {
         return await attempt(url);
       } catch (err2) {
