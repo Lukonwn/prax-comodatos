@@ -1,9 +1,10 @@
 import { ReactNode, useEffect, useRef } from 'react';
 import { Icon } from './Icon';
 
-interface Props { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; hideClose?: boolean }
+interface Props { open: boolean; onClose: () => void; title: string; children: ReactNode; wide?: boolean; hideClose?: boolean; fullOnMobile?: boolean }
 
-export function Modal({ open, onClose, title, children, wide, hideClose }: Props) {
+/** Folha inferior no celular (ou tela cheia com `fullOnMobile`) e janela central em telas maiores. */
+export function Modal({ open, onClose, title, children, wide, hideClose, fullOnMobile }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   // onClose muda a cada render do pai; guardar em ref evita reexecutar o efeito (que roubava o foco a cada tecla).
   const onCloseRef = useRef(onClose);
@@ -28,11 +29,11 @@ export function Modal({ open, onClose, title, children, wide, hideClose }: Props
   }, [open]);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-petroleo/70 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="fade-enter fixed inset-0 z-50 flex items-end justify-center bg-petroleo/75 backdrop-blur-sm sm:items-center sm:p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div ref={ref} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
-        className={`flex max-h-[96dvh] w-full flex-col overflow-hidden rounded-t-2xl bg-branco shadow-lift outline-none sm:rounded-2xl ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}>
+        className={`sheet-enter relative flex w-full flex-col overflow-hidden bg-branco shadow-lift outline-none sm:max-h-[92dvh] sm:rounded-2xl ${fullOnMobile ? 'h-[100dvh] sm:h-auto' : 'max-h-[92dvh] rounded-t-3xl'} ${wide ? 'sm:max-w-3xl' : 'sm:max-w-xl'}`}>
         {!hideClose && (
-          <button type="button" onClick={onClose} aria-label="Fechar" className="absolute right-3 top-3 z-10 rounded-full p-2 text-petroleo/70 hover:bg-petroleo/10">
+          <button type="button" onClick={onClose} aria-label="Fechar" className="absolute right-3 top-3 z-10 flex h-11 w-11 items-center justify-center rounded-full bg-white/90 text-petroleo shadow-card transition hover:bg-white active:scale-95">
             <Icon name="x" />
           </button>
         )}

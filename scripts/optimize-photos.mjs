@@ -43,6 +43,10 @@ for (const [kind, preset] of Object.entries(PRESETS)) {
       await sharp(bg).composite([{ input: fg }]).webp({ quality, effort: 5 }).toFile(out);
     } else {
       await img.resize(width, height, { ...rest }).webp({ quality, effort: 5 }).toFile(out);
+      if (kind === 'hero') {
+        // Variantes responsivas para srcset (celular carrega a menor)
+        for (const w of [960, 1440]) await sharp(await img.clone().toBuffer()).resize(w, Math.round((w * 9) / 16), { fit: 'cover', position: 'attention' }).webp({ quality: 76, effort: 5 }).toFile(path.join(OUT, kind, `${name}-${w}.webp`));
+      }
     }
     console.log(`${kind}/${file} → ${path.relative(root, out)} (${Math.round(statSync(out).size / 1024)} KB)${warn}`);
     done++;

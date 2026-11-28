@@ -21,6 +21,10 @@ docs/     brand-reference.png (referência de identidade visual)
 ```
 Os handlers ficam diretamente em `server/src/routes/*` (sem camada `controllers/` separada) para evitar indireção desnecessária; a lógica de negócio está em `services/`.
 
+## Interface (mobile first)
+
+Componentes reutilizáveis em `client/src/components/`: `layout/` (Header com menu lateral animado, MobileNavigation — barra inferior com área segura —, Footer), `home/` (Hero, CategoryFilter, ProductCard, ProductGrid, ProductDetail, Segments, HowItWorks, About, FinalCTA), `form/Field`, `ui/` (Reveal, SectionHeading, Spinner), `admin/Charts` (gráficos SVG sem biblioteca), `Photo`, `Modal`. Botões e campos são classes em `client/src/styles/index.css`. Animações são CSS puro e respeitam `prefers-reduced-motion`.
+
 ## Rodando localmente
 
 Requisitos: Node 22+ e PostgreSQL.
@@ -42,7 +46,8 @@ Produção local: `npm run build && npm start` (executa as migrations e sobe tud
 | `npm run db:migrate` | aplica migrations pendentes (requer `build`) |
 | `npm run typecheck` | TypeScript em client e server |
 | `npm test` | testes do backend (Vitest; usa `TEST_DATABASE_URL`, padrão `postgresql://postgres@localhost:5433/prax_test`, **recria o schema `public`** desse banco) |
-| `npm run e2e` | E2E com Playwright (requer `build`; cria o banco `prax_e2e`) |
+| `npm run e2e` | E2E com Playwright (requer `build`; cria o banco `prax_e2e`): fluxo completo, matriz de larguras 320–1440 px, formulário no celular, menu, filtros, admin responsivo e `prefers-reduced-motion` |
+| `npm run photos` | otimiza fotografias de `assets/photos-source/` para WebP (veja `docs/fotografias.md`) |
 
 ## Variáveis de ambiente
 

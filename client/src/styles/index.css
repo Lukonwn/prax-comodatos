@@ -5,23 +5,45 @@
 @tailwind utilities;
 
 @layer base {
-  html { scroll-behavior: smooth; scroll-padding-top: 5rem; }
-  body { @apply bg-branco font-sans text-petroleo antialiased; }
+  html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; -webkit-text-size-adjust: 100%; }
+  body { @apply overflow-x-hidden bg-branco font-sans text-petroleo antialiased; -webkit-tap-highlight-color: transparent; }
   h1, h2, h3, h4 { @apply font-display tracking-tight; }
   :focus-visible { @apply outline-2 outline-offset-2 outline-cobre; outline-style: solid; }
+  img { @apply max-w-full; }
 }
 
 @layer components {
-  .btn { @apply inline-flex items-center justify-center gap-2 rounded-prax px-5 py-3 text-sm font-bold uppercase tracking-wide transition disabled:cursor-not-allowed disabled:opacity-50; }
-  .btn-primary { @apply btn bg-cobre text-petroleo shadow-card hover:bg-[#d29b67] active:translate-y-px; }
+  .btn { @apply inline-flex min-h-[3rem] select-none items-center justify-center gap-2 rounded-xl px-5 py-3 text-sm font-extrabold uppercase tracking-wide transition duration-200 disabled:cursor-not-allowed disabled:opacity-50 active:scale-[0.98]; }
+  .btn-primary { @apply btn bg-cobre text-petroleo shadow-[0_8px_20px_-8px_rgba(197,139,85,.7)] hover:bg-[#d29b67] hover:shadow-[0_12px_26px_-8px_rgba(197,139,85,.8)]; }
   .btn-dark { @apply btn bg-petroleo text-branco hover:bg-profundo; }
-  .btn-ghost { @apply btn border border-white/30 hover:bg-white/10; }
-  .btn-outline { @apply btn border border-petroleo/20 text-petroleo hover:bg-petroleo/5; }
-  .btn-sm { @apply px-3 py-2 text-xs; }
-  .card { @apply rounded-xl border border-petroleo/10 bg-white shadow-card; }
-  .field-label { @apply mb-1.5 block text-sm font-semibold text-petroleo; }
-  .field { @apply w-full rounded-prax border border-petroleo/20 bg-white px-3.5 py-2.5 text-sm text-petroleo placeholder:text-petroleo/40 focus:border-cobre focus:outline-none focus:ring-2 focus:ring-cobre/30 disabled:bg-areia/50; }
-  .field-error { @apply mt-1 text-xs font-medium text-red-700; }
+  .btn-ghost { @apply btn border border-white/35 text-branco hover:border-cobre hover:text-cobre; }
+  .btn-outline { @apply btn border-2 border-petroleo/15 text-petroleo hover:border-petroleo/40 hover:bg-petroleo/5; }
+  .btn-sm { @apply min-h-[2.5rem] px-3.5 py-2 text-xs; }
+  .card { @apply rounded-2xl border border-petroleo/10 bg-white shadow-card; }
+  .field-label { @apply mb-1.5 block text-sm font-bold text-petroleo; }
+  .field { @apply min-h-[3rem] w-full rounded-xl border-2 border-petroleo/15 bg-white px-4 py-2.5 text-base text-petroleo transition placeholder:text-petroleo/35 focus:border-cobre focus:outline-none focus:ring-4 focus:ring-cobre/20 disabled:bg-areia/50; }
+  .field[aria-invalid='true'] { @apply border-red-500/70 bg-red-50/40; }
+  .field-error { @apply mt-1.5 text-sm font-semibold text-red-700; }
   .eyebrow { @apply text-xs font-bold uppercase tracking-[0.22em] text-cobre; }
   .container-prax { @apply mx-auto w-full max-w-6xl px-4 sm:px-6 lg:px-8; }
+  .no-scrollbar { scrollbar-width: none; -ms-overflow-style: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+}
+
+/* ---------- Animações (CSS puro; desligadas com prefers-reduced-motion) ---------- */
+.reveal { opacity: 0; transform: translateY(20px); transition: opacity .6s ease, transform .6s cubic-bezier(.2,.7,.2,1); }
+.reveal.is-visible { opacity: 1; transform: none; }
+.page-enter { animation: page-in .35s cubic-bezier(.2,.7,.2,1) backwards; } /* sem 'forwards': transform residual quebraria position:fixed dos modais */
+.sheet-enter { animation: sheet-in .32s cubic-bezier(.2,.8,.2,1) both; }
+.fade-enter { animation: fade-in .25s ease both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes sheet-in { from { opacity: .4; transform: translateY(40px); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes ken-burns { from { transform: scale(1); } to { transform: scale(1.045); } }
+.hero-photo { animation: ken-burns 14s ease-in-out infinite alternate; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
+  .reveal { opacity: 1; transform: none; }
 }

@@ -11,6 +11,7 @@ CARDS = {  # cartão -> (arquivo final, caixa do equipamento no cartão)
     'cadeira-comercial': ('chairs', (205, 0, 370, 300)),
     'expositor-refrigerado': ('display-cooler', (150, 40, 370, 310)),
     'expositor-de-balcao': ('countertop-display', (118, 60, 370, 290)),
+    'cadeira-empilhavel': ('stackable-chair', (165, 0, 360, 305)),
 }
 out = os.path.join(ROOT, 'equipment'); os.makedirs(out, exist_ok=True)
 for card, (name, box) in CARDS.items():

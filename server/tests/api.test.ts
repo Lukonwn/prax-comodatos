@@ -83,10 +83,12 @@ describe('rotas públicas', () => {
   });
   it('catálogo vem do PostgreSQL com categorias', async () => {
     const r = await request(app).get('/api/equipment');
-    expect(r.body.items).toHaveLength(11);
+    expect(r.body.items).toHaveLength(12);
     expect(r.body.categories).toHaveLength(11);
     expect(r.body.groups).toHaveLength(4);
     expect(new Set(r.body.items.map((i: any) => i.category)).size).toBe(11);
+    expect(r.body.items.every((i: any) => /^\/images\/equipment\/[a-z-]+\.webp$/.test(i.imageUrl))).toBe(true);
+    expect(new Set(r.body.items.map((i: any) => i.imageUrl)).size).toBe(12); // nenhuma imagem repetida
     expect(r.body.items[0]).toMatchObject({ name: 'Geladeira vertical 1 porta', category: 'geladeira-1-porta' });
     expect(r.body.items.map((i: any) => i.category)).toEqual(expect.arrayContaining(['freezer-horizontal', 'expositor-refrigerado', 'expositor-balcao']));
   });
@@ -267,6 +269,8 @@ describe('painel administrativo', () => {
     expect(t.today).toBe(t.total);
     expect(t.approvedAutomatic + t.pendingManualReview + t.approvedManual + t.rejected).toBe(t.total);
     expect(r.body.topEquipment[0].requests).toBe(t.total);
+    expect(r.body.daily).toHaveLength(14);
+    expect(r.body.daily.reduce((n: number, d: any) => n + d.count, 0)).toBe(t.total);
   });
 
   it('lista com busca, filtro, ordenação e paginação', async () => {

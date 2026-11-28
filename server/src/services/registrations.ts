@@ -287,7 +287,14 @@ export async function dashboard() {
     SELECT e.id, e.name, count(re.registration_id)::int AS requests
       FROM equipment e LEFT JOIN registration_equipment re ON re.equipment_id = e.id
      GROUP BY e.id ORDER BY requests DESC, e.sort_order LIMIT 6`);
+  // Série diária (últimos 14 dias, fuso de São Paulo) com dias sem cadastro preenchidos com zero.
+  const daily = await query(`
+    SELECT to_char(d, 'YYYY-MM-DD') AS day, COALESCE(c.n, 0)::int AS count
+      FROM generate_series((now() AT TIME ZONE 'America/Sao_Paulo')::date - 13, (now() AT TIME ZONE 'America/Sao_Paulo')::date, '1 day') AS d
+      LEFT JOIN (SELECT (created_at AT TIME ZONE 'America/Sao_Paulo')::date AS day, count(*) AS n FROM registrations GROUP BY 1) c ON c.day = d::date
+     ORDER BY d`);
   return {
+    daily: daily.rows.map((r) => ({ day: r.day, count: r.count })),
     totals: {
       total: s.total, today: s.today, approvedAutomatic: s.approved_automatic,
       pendingManualReview: s.pending_manual_review, approvedManual: s.approved_manual, rejected: s.rejected,

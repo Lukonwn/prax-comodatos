@@ -27,6 +27,7 @@ export interface RegistrationDetail extends RegistrationListItem {
 }
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number }
 export interface DashboardData {
+  daily: { day: string; count: number }[];
   totals: { total: number; today: number; approvedAutomatic: number; pendingManualReview: number; approvedManual: number; rejected: number };
   topEquipment: { id: number; name: string; requests: number }[];
 }

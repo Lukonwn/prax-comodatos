@@ -19,11 +19,12 @@ const check = (name, ok, extra = '') => { results.push({ name, ok }); console.lo
 function digit(base) { let w = 2, s = 0; for (let i = base.length - 1; i >= 0; i--) { s += (base.charCodeAt(i) - 48) * w; w = w === 9 ? 2 : w + 1; } const r = s % 11; return r < 2 ? 0 : 11 - r; }
 const cnpj = (b) => { const d1 = digit(b); return `${b}${d1}${digit(b + d1)}`; };
 const daysAgo = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() - n - 1); return d.toISOString().slice(0, 10); }; // margem p/ fuso
-const C = { ok: cnpj('E2E000000001'), novo: cnpj('E2E000000002'), susp: cnpj('E2E000000003'), off: cnpj('E2E000000004') };
+const C = { ok: cnpj('E2E000000001'), novo: cnpj('E2E000000002'), susp: cnpj('E2E000000003'), off: cnpj('E2E000000004'), mob: cnpj('E2E000000005') };
 const fakeData = {
   [C.ok]: { days: 90, sit: 'ATIVA', name: 'Mercado Central E2E' },
   [C.novo]: { days: 10, sit: 'ATIVA', name: 'Bar Novo E2E' },
   [C.susp]: { days: 900, sit: 'SUSPENSA', name: 'Distribuidora Suspensa E2E' },
+  [C.mob]: { days: 120, sit: 'ATIVA', name: 'Conveniência Mobile E2E' },
 };
 
 const fake = http.createServer((req, res) => {
@@ -51,7 +52,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 for (let i = 0; i < 50; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok) break; } catch {} await new Promise((r) => setTimeout(r, 200)); }
 
 const browser = await chromium.launch();
-const ctx = await browser.newContext({ viewport: { width: 1366, height: 860 }, deviceScaleFactor: 1 });
+const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
 const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -83,8 +84,8 @@ try {
   // ---------- Home (desktop) ----------
   await page.goto(BASE);
   await page.waitForSelector('[data-testid=catalog] li');
-  check('Home: catálogo carregado do PostgreSQL (11 itens em 4 grupos)', (await page.locator('[data-testid=catalog] li').count()) === 11);
-  check('Home: título e botão principal', (await page.locator('h1').innerText()).toUpperCase().includes('IMPULSIONAR'));
+  check('Home: catálogo carregado do PostgreSQL (12 itens)', (await page.locator('[data-testid=catalog] li').count()) === 12);
+  check('Home: título e botão principal', (await page.locator('h1').innerText()).toUpperCase().includes('MOVIMENTAM'));
   check('Home: fontes corporativas carregadas', await page.evaluate(() => document.fonts.check('16px "Manrope Variable"') && document.fonts.check('16px "Inter Variable"')));
   await page.screenshot({ path: `${SHOTS}/01-home-desktop.png` });
   await page.locator('#equipamentos').scrollIntoViewIfNeeded(); await page.waitForTimeout(400);
@@ -202,13 +203,13 @@ try {
 
   // cadastros
   await page.getByRole('link', { name: 'Cadastros', exact: true }).click();
-  await page.getByTestId('registrations-table').locator('tbody tr').first().waitFor();
-  check('Admin: tabela lista os 3 cadastros', (await page.getByTestId('registrations-table').locator('tbody tr').count()) === 3);
-  await page.getByLabel('Filtrar por status').selectOption('pending_manual_review');
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid=registrations-table] tbody tr').length === 2);
+  await page.getByTestId('registrations-cards').locator('li').first().waitFor();
+  check('Admin: lista mostra os 3 cadastros', (await page.getByTestId('registrations-cards').locator('li').count()) === 3);
+  await page.getByRole('group', { name: 'Filtrar por status' }).getByRole('button', { name: 'Aguardando análise' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=registrations-cards] li').length === 2);
   check('Admin: filtro por status', true);
-  await page.getByPlaceholder(/Buscar por protocolo/).fill(protoPend);
-  await page.waitForFunction(() => document.querySelectorAll('[data-testid=registrations-table] tbody tr').length === 1);
+  await page.getByPlaceholder(/Protocolo, CNPJ/).fill(protoPend);
+  await page.waitForFunction(() => document.querySelectorAll('[data-testid=registrations-cards] li').length === 1);
   check('Admin: busca por protocolo', true);
   await page.screenshot({ path: `${SHOTS}/10-admin-cadastros.png` });
   await page.getByRole('link', { name: /Ver cadastro/ }).click();
@@ -278,6 +279,147 @@ try {
   check('Mobile: wizard sem rolagem horizontal', wOverflow <= 1, `overflow=${wOverflow}`);
   await m.screenshot({ path: `${SHOTS}/16-wizard-mobile.png` });
   await mctx.close();
+
+  // ---------- Matriz de larguras (mobile first) ----------
+  const hOverflow = (pg) => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  for (const w of [320, 360, 375, 390, 430, 768, 1024, 1440]) {
+    const mobile = w < 1024;
+    const c = await browser.newContext({ viewport: { width: w, height: w < 768 ? 800 : 900 }, deviceScaleFactor: 1, isMobile: w < 768, hasTouch: w < 1024 });
+    const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message));
+    await pg.goto(BASE); await pg.waitForSelector('[data-testid=catalog] li');
+    await pg.waitForTimeout(900);
+    await pg.screenshot({ path: `${SHOTS}/22-hero-${w}.png` });
+    check(`[${w}px] Home sem rolagem horizontal`, (await hOverflow(pg)) <= 1, `overflow=${await hOverflow(pg)}`);
+    // percorre a página para disparar o carregamento sob demanda e as animações de entrada
+    // visita cada imagem (dispara o carregamento sob demanda, como um usuário rolando) e espera todas terminarem
+    await pg.evaluate(async () => { for (const im of [...document.images]) { im.scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise((r) => setTimeout(r, 90)); } window.scrollTo({ top: 0, behavior: 'instant' }); });
+    await pg.waitForFunction(() => [...document.images].every((i) => i.complete && i.naturalWidth > 0), null, { timeout: 10000 }).catch(() => {});
+    await pg.waitForTimeout(300);
+    const imgs = await pg.evaluate(() => [...document.images].map((i) => ({ src: i.currentSrc || i.src, ok: i.complete && i.naturalWidth > 0, lazy: i.loading })));
+    const broken = imgs.filter((i) => !i.ok).map((i) => i.src);
+    check(`[${w}px] Todas as ${imgs.length} imagens carregam (sem quebradas)`, broken.length === 0, broken.join(', '));
+    check(`[${w}px] Nenhum card "Fotografia em breve"`, (await pg.getByText('Fotografia em breve').count()) === 0);
+    const small = await pg.evaluate(() => [...document.querySelectorAll('[data-testid=catalog-grid] > li')].map((l) => l.getBoundingClientRect().width).filter((x) => x < 150).length);
+    check(`[${w}px] Cards do catálogo grandes (nenhum < 150px)`, small === 0);
+    // cada foto do catálogo é diferente
+    const uniq = await pg.evaluate(() => { const s = [...document.querySelectorAll('[data-testid=catalog-grid] img')].map((i) => i.getAttribute('src')); return new Set(s).size === s.length && s.length; });
+    check(`[${w}px] Fotografia própria para cada equipamento (${uniq} únicas)`, uniq === (await pg.locator('[data-testid=catalog-grid] > li').count()));
+    if (mobile) {
+      const nav = pg.getByTestId('bottom-nav');
+      check(`[${w}px] Barra inferior visível`, await nav.isVisible());
+      // não sobrepõe o fim do conteúdo: rolar até o fim e conferir que o rodapé fica acima da barra
+      for (let k = 0; k < 3; k++) { await pg.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: 'instant' })); await pg.waitForTimeout(400); }
+      const gap = await pg.evaluate(() => { const nb = document.querySelector('[data-testid=bottom-nav]').getBoundingClientRect(); const cp = [...document.querySelectorAll('footer div')].pop().getBoundingClientRect(); return nb.top - cp.bottom; });
+      check(`[${w}px] Barra inferior não cobre o fim da página`, gap >= -2, `gap=${gap}`);
+      await pg.evaluate(() => window.scrollTo(0, 0));
+      // menu lateral
+      await pg.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })); await pg.getByTestId('menu-open').click(); await pg.waitForTimeout(600);
+      check(`[${w}px] Menu lateral abre`, await pg.locator('#mobile-menu').isVisible());
+      check(`[${w}px] Menu aberto sem rolagem horizontal`, (await hOverflow(pg)) <= 1);
+      if (w === 390) await pg.screenshot({ path: `${SHOTS}/20-menu-aberto-${w}.png` });
+      await pg.getByTestId('menu-close').click(); await pg.waitForTimeout(800);
+      check(`[${w}px] Menu lateral fecha`, !(await pg.locator('#mobile-menu').isVisible()));
+    } else {
+      check(`[${w}px] Barra inferior oculta no desktop`, !(await pg.getByTestId('bottom-nav').isVisible()));
+      check(`[${w}px] Menu de navegação do cabeçalho visível`, await pg.getByRole('navigation', { name: 'Principal' }).isVisible());
+    }
+    // filtros de categoria
+    await pg.getByTestId('filter-vertical').click();
+    check(`[${w}px] Filtro "vertical" mostra 3 geladeiras`, (await pg.locator('[data-testid=catalog-grid] > li').count()) === 3);
+    await pg.getByTestId('filter-estrutura').click();
+    check(`[${w}px] Filtro "estrutura" mostra 3 itens (mesa e cadeiras)`, (await pg.locator('[data-testid=catalog-grid] > li').count()) === 3);
+    await pg.getByTestId('filter-todos').click();
+    // detalhe do produto
+    await pg.getByTestId(/^card-details-/).first().click();
+    await pg.getByTestId('product-detail').waitFor();
+    check(`[${w}px] Detalhe do produto abre sem rolagem horizontal`, (await hOverflow(pg)) <= 1);
+    await pg.waitForTimeout(600);
+    const dlg = await pg.locator('[role=dialog]').boundingBox();
+    check(`[${w}px] Detalhe do produto ocupa a tela (modal por cima de tudo)`, !!dlg && dlg.width >= Math.min(w, 560) - 2 && dlg.y + dlg.height <= (w < 768 ? 800 : 900) + 1);
+    if (w === 390 || w === 1440) await pg.screenshot({ path: `${SHOTS}/21-detalhe-${w}.png` });
+    await pg.keyboard.press('Escape');
+    check(`[${w}px] Sem erros de JavaScript`, errs.length === 0, errs.join('|'));
+    if (w === 320 || w === 360 || w === 430 || w === 768 || w === 1024 || w === 1440) await pg.screenshot({ path: `${SHOTS}/22-home-${w}.png`, fullPage: false });
+    await c.close();
+  }
+
+  // ---------- Formulário completo no celular (teclado e toque) ----------
+  {
+    const c = await browser.newContext({ viewport: { width: 375, height: 760 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true });
+    const m = await c.newPage();
+    await m.goto(BASE); await m.waitForSelector('[data-testid=catalog] li');
+    await m.getByTestId('bottom-cta').click();
+    const attrs = async (sel) => m.locator(sel).first().evaluate((e) => ({ mode: e.inputMode, hint: e.enterKeyHint, ac: e.autocomplete, type: e.type }));
+    const cn = m.getByPlaceholder('00.000.000/0000-00'); await cn.click(); await cn.pressSequentially(C.mob, { delay: 15 });
+    await m.waitForFunction((n) => document.querySelector('input[autocomplete="organization"]')?.value === n, 'Conveniência Mobile E2E');
+    check('Form mobile: CNPJ digitado com máscara e dados preenchidos', (await cn.inputValue()) === C.mob.replace(/^(\w{2})(\w{3})(\w{3})(\w{4})(\w{2})$/, '$1.$2.$3/$4-$5'));
+    check('Form mobile: CEP usa teclado numérico', (await attrs('input[autocomplete="postal-code"]')).mode === 'numeric');
+    await m.screenshot({ path: `${SHOTS}/23-form-etapa1-mobile.png` });
+    await m.getByTestId('next-step').click();
+    const em = await attrs('input[type=email]'); const ph = await attrs('input[autocomplete="tel-national"]');
+    check('Form mobile: e-mail usa teclado de e-mail', em.mode === 'email' && em.type === 'email');
+    check('Form mobile: celular usa teclado de telefone', ph.mode === 'tel');
+    const fs = await m.locator('input[type=email]').evaluate((e) => parseFloat(getComputedStyle(e).fontSize));
+    check('Form mobile: campos com fonte >= 16px (sem zoom automático no iOS)', fs >= 16, String(fs));
+    const hgt = await m.locator('input[type=email]').evaluate((e) => e.getBoundingClientRect().height);
+    check('Form mobile: campos com altura de toque >= 44px', hgt >= 44, String(hgt));
+    await m.locator('input[type=email]').click(); await m.locator('input[type=email]').pressSequentially('loja@mercado.com.br', { delay: 15 });
+    await m.locator('input[autocomplete="tel-national"]').click(); await m.locator('input[autocomplete="tel-national"]').pressSequentially('19987654321', { delay: 15 });
+    check('Form mobile: celular com máscara', (await m.locator('input[autocomplete="tel-national"]').inputValue()) === '(19) 98765-4321');
+    await m.getByLabel('Sim, já está aberto').check();
+    await m.screenshot({ path: `${SHOTS}/24-form-etapa2-mobile.png` });
+    await m.locator('input[autocomplete="tel-national"]').press('Enter'); // Enter avança
+    await m.locator('select').first().waitFor();
+    check('Form mobile: Enter avança para a etapa 3 e a barra de progresso anda', (await m.getByTestId('progress-bar').evaluate((e) => e.style.width)) === '75%');
+    await m.locator('select').first().selectOption('50k_100k');
+    await m.locator('label:has-text("Horário de funcionamento") input').fill('Seg a Dom 7h às 22h');
+    await m.getByTestId('next-step').click();
+    await m.getByTestId('equipment-options').waitFor();
+    await m.getByTestId(/^eq-/).nth(1).click(); await m.getByTestId(/^eq-/).nth(6).click();
+    const eqW = await m.getByTestId(/^eq-/).first().evaluate((e) => e.getBoundingClientRect().width);
+    check('Form mobile: cards de equipamento grandes (largura > 280px)', eqW > 280, String(eqW));
+    await m.screenshot({ path: `${SHOTS}/25-form-etapa4-mobile.png` });
+    const sbtn = m.getByTestId('submit-registration');
+    check('Form mobile: botão de envio mostra a quantidade selecionada', (await sbtn.innerText()).includes('(2)'));
+    check('Form mobile: sem rolagem horizontal no formulário', (await hOverflow(m)) <= 1);
+    await m.locator('input[type=checkbox]').last().check(); await sbtn.click();
+    await m.getByTestId('result-approved_automatic').waitFor();
+    check('Form mobile: cadastro concluído com protocolo', /^PRX-/.test(await m.getByTestId('protocol').innerText()));
+    await m.screenshot({ path: `${SHOTS}/26-resultado-mobile.png` });
+    await c.close();
+  }
+
+  // ---------- prefers-reduced-motion ----------
+  {
+    const c = await browser.newContext({ viewport: { width: 390, height: 800 }, reducedMotion: 'reduce' });
+    const r = await c.newPage(); await r.goto(BASE); await r.waitForSelector('[data-testid=catalog] li');
+    const hidden = await r.evaluate(() => [...document.querySelectorAll('.reveal')].filter((e) => parseFloat(getComputedStyle(e).opacity) < 1).length);
+    check('Acessibilidade: com prefers-reduced-motion nada fica escondido por animação', hidden === 0, `ocultos=${hidden}`);
+    await c.close();
+  }
+
+  // ---------- Painel administrativo responsivo ----------
+  for (const w of [360, 768, 1440, 1600]) {
+    const c = await browser.newContext({ viewport: { width: w, height: 860 }, isMobile: w < 768, hasTouch: w < 768 });
+    const a = await c.newPage(); const errs = []; a.on('pageerror', (e) => errs.push(e.message));
+    await a.goto(`${BASE}/admin/login`); await a.getByLabel('E-mail').fill('admin@prax-e2e.com'); await a.getByLabel('Senha').fill('senha-e2e-segura-1'); await a.getByRole('button', { name: 'Entrar' }).click();
+    await a.getByTestId('kpis').waitFor(); await a.waitForTimeout(400);
+    check(`[admin ${w}px] Dashboard sem rolagem horizontal`, (await hOverflow(a)) <= 1, `overflow=${await hOverflow(a)}`);
+    check(`[admin ${w}px] Gráficos reais renderizados`, (await a.getByTestId('donut').count()) === 1 && (await a.getByTestId('daily-bars').count()) === 1);
+    if (w !== 768 && w !== 1600) await a.screenshot({ path: `${SHOTS}/30-admin-dashboard-${w}.png` });
+    await a.goto(`${BASE}/admin/cadastros`); await a.waitForFunction(() => document.querySelector('[data-testid=registrations-cards] li')); await a.waitForTimeout(300);
+    check(`[admin ${w}px] Lista de cadastros sem rolagem horizontal`, (await hOverflow(a)) <= 1, `overflow=${await hOverflow(a)}`);
+    const cardsVisible = await a.getByTestId('registrations-cards').isVisible(); const tableVisible = await a.getByTestId('registrations-table').isVisible().catch(() => false);
+    check(`[admin ${w}px] ${w >= 1536 ? 'Tabela' : 'Cartões'} na lista de cadastros`, w >= 1536 ? tableVisible : cardsVisible);
+    if (w >= 1536) check(`[admin ${w}px] Tabela cabe na largura (sem rolagem interna)`, await a.getByTestId('registrations-table').evaluate((t) => t.parentElement.scrollWidth <= t.parentElement.clientWidth + 1));
+    if (w !== 768) await a.screenshot({ path: `${SHOTS}/31-admin-cadastros-${w}.png` });
+    for (const path of ['/admin/equipamentos', '/admin/configuracoes', '/admin/auditoria']) {
+      await a.goto(`${BASE}${path}`); await a.waitForTimeout(500);
+      check(`[admin ${w}px] ${path} sem rolagem horizontal`, (await hOverflow(a)) <= 1, `overflow=${await hOverflow(a)}`);
+    }
+    check(`[admin ${w}px] Sem erros de JavaScript`, errs.length === 0, errs.join('|'));
+    await c.close();
+  }
 
   check('Sem erros de JavaScript no navegador', pageErrors.length === 0, pageErrors.join(' | '));
 } catch (err) {

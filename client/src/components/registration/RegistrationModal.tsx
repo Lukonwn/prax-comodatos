@@ -4,6 +4,8 @@ import { Modal } from '../Modal';
 import { Icon } from '../Icon';
 import { ResultView } from './ResultView';
 import { Photo } from '../Photo';
+import { Field } from '../form/Field';
+import { Spinner } from '../ui/Spinner';
 import { equipmentSources } from '../../utils/photos';
 import { api, ApiRequestError } from '../../services/api';
 import { useEquipment } from '../../hooks/useEquipment';
@@ -183,62 +185,62 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
   const catLabel = (slug: string) => categories.find((c) => c.slug === slug)?.label ?? slug;
 
   return (
-    <Modal open={open} onClose={close} title="Solicitar comodato" wide hideClose={Boolean(result)}>
+    <Modal open={open} onClose={close} title="Solicitar comodato" wide fullOnMobile hideClose>
       {result ? (
         <div ref={bodyRef} className="overflow-y-auto"><ResultView {...result} onClose={close} /></div>
       ) : (
         <>
-          <header className="bg-petroleo px-5 pb-5 pt-5 text-branco sm:px-8">
-            <p className="eyebrow">Solicitar comodato</p>
-            <h2 className="mt-1 pr-10 text-xl font-extrabold sm:text-2xl">{STEPS[step]}</h2>
-            <ol className="mt-4 flex items-center gap-2" aria-label="Progresso do cadastro">
-              {STEPS.map((label, i) => (
-                <li key={label} className="flex flex-1 items-center gap-2" aria-current={i === step ? 'step' : undefined}>
-                  <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-bold ${i < step ? 'bg-cobre text-petroleo' : i === step ? 'bg-branco text-petroleo' : 'bg-white/15 text-branco/70'}`}>
-                    {i < step ? <Icon name="check" size={14} strokeWidth={3} /> : i + 1}
-                  </span>
-                  <span className={`hidden text-xs font-semibold md:block ${i === step ? 'text-branco' : 'text-branco/60'}`}>{label}</span>
-                  {i < STEPS.length - 1 && <span className={`h-0.5 flex-1 rounded ${i < step ? 'bg-cobre' : 'bg-white/15'}`} />}
-                </li>
-              ))}
-            </ol>
-            <p className="mt-3 text-xs text-branco/60 md:hidden">Etapa {step + 1} de {STEPS.length}</p>
+          <header className="bg-petroleo px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-branco sm:px-8 sm:pt-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <p className="eyebrow">Etapa {step + 1} de {STEPS.length}</p>
+                <h2 className="mt-1 text-xl font-extrabold sm:text-2xl">{STEPS[step]}</h2>
+              </div>
+              <button type="button" onClick={close} aria-label="Fechar formulário" className="-mr-2 -mt-1 flex h-11 w-11 shrink-0 items-center justify-center rounded-full hover:bg-white/10 active:scale-95"><Icon name="x" size={24} /></button>
+            </div>
+            <div className="mt-4" role="progressbar" aria-valuemin={1} aria-valuemax={STEPS.length} aria-valuenow={step + 1} aria-label="Progresso do cadastro">
+              <div className="h-2 overflow-hidden rounded-full bg-white/15"><div className="h-full rounded-full bg-cobre transition-[width] duration-500 ease-out" style={{ width: `${((step + 1) / STEPS.length) * 100}%` }} data-testid="progress-bar" /></div>
+              <ol className="mt-2 hidden justify-between text-xs font-semibold sm:flex">
+                {STEPS.map((label, i) => <li key={label} aria-current={i === step ? 'step' : undefined} className={`flex items-center gap-1.5 transition ${i === step ? 'text-branco' : i < step ? 'text-cobre' : 'text-branco/50'}`}>{i < step ? <Icon name="check" size={13} strokeWidth={3} /> : <span>{i + 1}.</span>}{label}</li>)}
+              </ol>
+            </div>
           </header>
 
-          <div ref={bodyRef} className="flex-1 overflow-y-auto px-5 py-6 sm:px-8">
+          <form noValidate className="flex min-h-0 flex-1 flex-col" onSubmit={(e) => { e.preventDefault(); if (submitting) return; if (step < STEPS.length - 1) next(); else submit(); }}>
+          <div ref={bodyRef} className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-6 sm:px-8">
             {step === 0 && (
               <div className="space-y-5">
-                <Field label="CNPJ" error={errors.cnpj} hint={cnpjLookup === 'loading' ? 'Consultando dados do CNPJ…' : cnpjLookup === 'ok' ? 'Dados localizados e preenchidos. Confira as informações.' : cnpjLookup === 'manual' ? 'Não foi possível consultar agora. Preencha os dados manualmente.' : 'Aceita CNPJ numérico e alfanumérico.'}>
-                  <input className="field" inputMode="text" autoComplete="off" placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e) => onCnpj(e.target.value)} aria-invalid={!!errors.cnpj} />
+                <Field label="CNPJ" error={errors.cnpj} loading={cnpjLookup === 'loading'} valid={isValidCnpj(form.cnpj)} hint={cnpjLookup === 'loading' ? 'Consultando dados do CNPJ…' : cnpjLookup === 'ok' ? 'Dados localizados e preenchidos. Confira as informações.' : cnpjLookup === 'manual' ? 'Não foi possível consultar agora. Preencha os dados manualmente.' : 'Aceita CNPJ numérico e alfanumérico.'}>
+                  <input className="field pr-11" inputMode="text" autoCapitalize="characters" autoCorrect="off" spellCheck={false} enterKeyHint="next" autoComplete="off" placeholder="00.000.000/0000-00" value={form.cnpj} onChange={(e) => onCnpj(e.target.value)} aria-invalid={!!errors.cnpj} />
                 </Field>
-                <Field label="CEP" error={errors.cep} hint={cepLookup === 'loading' ? 'Buscando endereço…' : cepLookup === 'ok' ? 'Endereço localizado.' : cepLookup === 'manual' ? 'CEP não localizado. Preencha o endereço manualmente.' : undefined}>
-                  <input className="field" inputMode="numeric" autoComplete="postal-code" placeholder="00000-000" value={form.cep} onChange={(e) => onCep(e.target.value)} aria-invalid={!!errors.cep} />
+                <Field label="CEP" error={errors.cep} loading={cepLookup === 'loading'} valid={cepLookup === 'ok'} hint={cepLookup === 'loading' ? 'Buscando endereço…' : cepLookup === 'ok' ? 'Endereço localizado.' : cepLookup === 'manual' ? 'CEP não localizado. Preencha o endereço manualmente.' : undefined}>
+                  <input className="field pr-11" inputMode="numeric" enterKeyHint="next" autoComplete="postal-code" placeholder="00000-000" value={form.cep} onChange={(e) => onCep(e.target.value)} aria-invalid={!!errors.cep} />
                 </Field>
                 <Field label="Nome do estabelecimento" error={errors.tradeName}>
-                  <input className="field" autoComplete="organization" value={form.tradeName} onChange={(e) => set('tradeName', e.target.value)} maxLength={150} />
+                  <input className="field" autoComplete="organization" enterKeyHint="next" value={form.tradeName} onChange={(e) => set('tradeName', e.target.value)} maxLength={150} aria-invalid={!!errors.tradeName} />
                 </Field>
               </div>
             )}
 
             {step === 1 && (
-              <div className="grid gap-5 sm:grid-cols-6">
-                <Field className="sm:col-span-4" label="Logradouro" error={errors.street}><input className="field" autoComplete="address-line1" value={form.street} onChange={(e) => set('street', e.target.value)} /></Field>
-                <Field className="sm:col-span-2" label="Número" error={errors.number}><input className="field" value={form.number} onChange={(e) => set('number', e.target.value)} maxLength={20} /></Field>
-                <Field className="sm:col-span-3" label="Complemento (opcional)"><input className="field" value={form.complement} onChange={(e) => set('complement', e.target.value)} maxLength={100} /></Field>
-                <Field className="sm:col-span-3" label="Bairro" error={errors.neighborhood}><input className="field" value={form.neighborhood} onChange={(e) => set('neighborhood', e.target.value)} /></Field>
-                <Field className="sm:col-span-4" label="Cidade" error={errors.city}><input className="field" value={form.city} onChange={(e) => set('city', e.target.value)} /></Field>
-                <Field className="sm:col-span-2" label="Estado" error={errors.state}>
+              <div className="grid grid-cols-2 gap-x-3 gap-y-5 sm:grid-cols-6 sm:gap-x-4">
+                <Field className="col-span-2 sm:col-span-4" label="Logradouro" error={errors.street}><input className="field" autoComplete="address-line1" enterKeyHint="next" value={form.street} onChange={(e) => set('street', e.target.value)} aria-invalid={!!errors.street} /></Field>
+                <Field className="col-span-1 sm:col-span-2" label="Número" error={errors.number}><input className="field" enterKeyHint="next" autoComplete="off" value={form.number} onChange={(e) => set('number', e.target.value)} maxLength={20} aria-invalid={!!errors.number} /></Field>
+                <Field className="col-span-1 sm:col-span-3" label="Complemento"><input className="field" enterKeyHint="next" value={form.complement} onChange={(e) => set('complement', e.target.value)} maxLength={100} /></Field>
+                <Field className="col-span-2 sm:col-span-3" label="Bairro" error={errors.neighborhood}><input className="field" enterKeyHint="next" value={form.neighborhood} onChange={(e) => set('neighborhood', e.target.value)} aria-invalid={!!errors.neighborhood} /></Field>
+                <Field className="col-span-1 sm:col-span-4" label="Cidade" error={errors.city}><input className="field" enterKeyHint="next" value={form.city} onChange={(e) => set('city', e.target.value)} aria-invalid={!!errors.city} /></Field>
+                <Field className="col-span-1 sm:col-span-2" label="Estado" error={errors.state}>
                   <select className="field" value={form.state} onChange={(e) => set('state', e.target.value)}>
                     <option value="">UF</option>{UFS.map((u) => <option key={u}>{u}</option>)}
                   </select>
                 </Field>
-                <Field className="sm:col-span-3" label="E-mail" error={errors.email}><input className="field" type="email" autoComplete="email" value={form.email} onChange={(e) => set('email', e.target.value)} maxLength={200} /></Field>
-                <Field className="sm:col-span-3" label="Celular / WhatsApp" error={errors.phone}><input className="field" inputMode="tel" autoComplete="tel-national" placeholder="(00) 00000-0000" value={form.phone} onChange={(e) => set('phone', maskPhone(e.target.value))} /></Field>
-                <fieldset className="sm:col-span-6">
+                <Field className="col-span-2 sm:col-span-3" label="E-mail" error={errors.email} valid={isValidEmail(form.email)}><input className="field pr-11" type="email" inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="next" autoComplete="email" placeholder="voce@empresa.com.br" value={form.email} onChange={(e) => set('email', e.target.value)} maxLength={200} aria-invalid={!!errors.email} /></Field>
+                <Field className="col-span-2 sm:col-span-3" label="Celular / WhatsApp" error={errors.phone} valid={isValidPhone(form.phone)}><input className="field pr-11" inputMode="tel" enterKeyHint="done" autoComplete="tel-national" placeholder="(00) 00000-0000" value={form.phone} onChange={(e) => set('phone', maskPhone(e.target.value))} aria-invalid={!!errors.phone} /></Field>
+                <fieldset className="col-span-2 sm:col-span-6">
                   <legend className="field-label">O estabelecimento já está aberto?</legend>
-                  <div className="flex gap-3">
+                  <div className="grid gap-3 min-[400px]:grid-cols-2">
                     {[{ v: true, l: 'Sim, já está aberto' }, { v: false, l: 'Não, ainda vai abrir' }].map((o) => (
-                      <label key={String(o.v)} className={`flex flex-1 cursor-pointer items-center gap-2 rounded-prax border px-4 py-3 text-sm font-semibold transition ${form.alreadyOpen === o.v ? 'border-cobre bg-cobre-100' : 'border-petroleo/20 bg-white hover:border-petroleo/40'}`}>
+                      <label key={String(o.v)} className={`flex flex-1 cursor-pointer items-center gap-2 rounded-xl border-2 px-4 py-3.5 text-sm font-bold transition ${form.alreadyOpen === o.v ? 'border-cobre bg-cobre-100' : 'border-petroleo/15 bg-white hover:border-petroleo/40'}`}>
                         <input type="radio" name="alreadyOpen" className="accent-[#C58B55]" checked={form.alreadyOpen === o.v} onChange={() => set('alreadyOpen', o.v)} /> {o.l}
                       </label>
                     ))}
@@ -257,13 +259,13 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
                   </select>
                 </Field>
                 <Field label="Horário de funcionamento" error={errors.openingHours} hint="Ex.: Segunda a sábado, das 8h às 20h; domingo, das 8h às 13h.">
-                  <input className="field" value={form.openingHours} onChange={(e) => set('openingHours', e.target.value)} maxLength={200} />
+                  <input className="field" enterKeyHint="next" value={form.openingHours} onChange={(e) => set('openingHours', e.target.value)} maxLength={200} aria-invalid={!!errors.openingHours} />
                 </Field>
                 <Field label="Restrições para entregas (opcional)" hint="Ex.: horários permitidos, acesso por escada, limite de altura da porta.">
-                  <textarea className="field min-h-[84px]" value={form.deliveryRestrictions} onChange={(e) => set('deliveryRestrictions', e.target.value)} maxLength={500} />
+                  <textarea className="field min-h-[96px]" value={form.deliveryRestrictions} onChange={(e) => set('deliveryRestrictions', e.target.value)} maxLength={500} />
                 </Field>
                 <Field label="Observações adicionais (opcional)">
-                  <textarea className="field min-h-[84px]" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={1000} />
+                  <textarea className="field min-h-[96px]" value={form.notes} onChange={(e) => set('notes', e.target.value)} maxLength={1000} />
                 </Field>
               </div>
             )}
@@ -322,30 +324,21 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
             )}
           </div>
 
-          <footer className="flex items-center justify-between gap-3 border-t border-petroleo/10 bg-white px-5 py-4 sm:px-8">
-            <button type="button" className="btn-outline" onClick={() => (step === 0 ? close() : setStep(step - 1))} disabled={submitting}>
-              <Icon name="arrowLeft" size={16} /> {step === 0 ? 'Cancelar' : 'Voltar'}
+          <footer className="flex items-center gap-3 border-t border-petroleo/10 bg-white px-5 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-8 sm:py-4">
+            <button type="button" className="btn-outline shrink-0 !px-4" onClick={() => (step === 0 ? close() : setStep(step - 1))} disabled={submitting} aria-label={step === 0 ? 'Cancelar' : 'Voltar'}>
+              <Icon name="arrowLeft" size={18} /><span className="hidden min-[400px]:inline">{step === 0 ? 'Cancelar' : 'Voltar'}</span>
             </button>
             {step < STEPS.length - 1 ? (
-              <button type="button" className="btn-primary" onClick={next}>Continuar <Icon name="arrowRight" size={16} /></button>
+              <button type="submit" className="btn-primary flex-1 py-3.5" data-testid="next-step">Continuar <Icon name="arrowRight" size={18} /></button>
             ) : (
-              <button type="button" className="btn-primary" onClick={submit} disabled={submitting} data-testid="submit-registration">
-                {submitting ? 'Enviando…' : 'Finalizar cadastro'}
+              <button type="submit" className="btn-primary flex-1 py-3.5" disabled={submitting} data-testid="submit-registration">
+                {submitting ? <><Spinner /> Enviando…</> : <>Finalizar cadastro{form.equipmentIds.length ? ` (${form.equipmentIds.length})` : ''}</>}
               </button>
             )}
           </footer>
+          </form>
         </>
       )}
     </Modal>
-  );
-}
-
-function Field({ label, error, hint, children, className = '' }: { label: string; error?: string; hint?: string; children: React.ReactNode; className?: string }) {
-  return (
-    <label className={`block ${className}`}>
-      <span className="field-label">{label}</span>
-      {children}
-      {error ? <p className="field-error" role="alert">{error}</p> : hint ? <p className="mt-1 text-xs text-petroleo/55">{hint}</p> : null}
-    </label>
   );
 }
