@@ -2,7 +2,7 @@ import { createContext, ReactNode, useContext, useEffect, useState } from 'react
 import { api } from '../services/api';
 import type { PublicConfig } from '../types';
 
-const DEFAULT: PublicConfig = { businessName: 'PRAX COMODATOS', appDownload: { enabled: false, url: null }, whatsappUrl: null };
+const DEFAULT: PublicConfig = { businessName: 'PRAX COMODATOS', appDownload: { enabled: false, url: null, kind: null }, whatsappUrl: null };
 const Ctx = createContext<PublicConfig>(DEFAULT);
 
 export function ConfigProvider({ children }: { children: ReactNode }) {

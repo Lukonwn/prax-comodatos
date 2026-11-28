@@ -72,6 +72,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState('');
   const [result, setResult] = useState<{ status: RegistrationStatus; protocol: string } | null>(null);
+  const [analyzing, setAnalyzing] = useState(false); // durante a tela de análise o modal não fecha (o usuário precisa ver o resultado)
   const { items, categories, loading: eqLoading, error: eqError } = useEquipment();
   const lookupSeq = useRef({ cnpj: 0, cep: 0 });
   const bodyRef = useRef<HTMLDivElement>(null);
@@ -178,7 +179,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
     }
   };
 
-  const close = () => { onClose(); if (result) setResult(null); };
+  const close = () => { if (analyzing) return; onClose(); if (result) setResult(null); };
   const toggleEquipment = (id: number) =>
     set('equipmentIds', form.equipmentIds.includes(id) ? form.equipmentIds.filter((x) => x !== id) : [...form.equipmentIds, id]);
   const selected = items.filter((i) => form.equipmentIds.includes(i.id));
@@ -187,7 +188,7 @@ export function RegistrationModal({ open, onClose, selected: selectedIds, setSel
   return (
     <Modal open={open} onClose={close} title="Solicitar comodato" wide fullOnMobile hideClose>
       {result ? (
-        <div ref={bodyRef} className="overflow-y-auto"><ResultView {...result} onClose={close} /></div>
+        <div ref={bodyRef} className="overflow-y-auto"><ResultView {...result} analyze onBusyChange={setAnalyzing} onClose={close} /></div>
       ) : (
         <>
           <header className="bg-petroleo px-5 pb-4 pt-[max(1rem,env(safe-area-inset-top))] text-branco sm:px-8 sm:pt-6">

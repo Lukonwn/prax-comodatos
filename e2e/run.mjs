@@ -53,6 +53,7 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(`${BASE}/api/health`)).ok)
 
 const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 });
+await ctx.addInitScript(() => { window.__PRAX_ANALYSIS_SECONDS = 1; });
 const page = await ctx.newPage();
 const pageErrors = [];
 page.on('pageerror', (e) => pageErrors.push(e.message));
@@ -227,7 +228,7 @@ try {
   await page.getByTestId('app-enabled').check(); await page.getByTestId('save-settings').click();
   await page.getByText('use somente HTTPS').waitFor();
   check('Admin: link HTTP é rejeitado', true);
-  await page.getByTestId('app-url').fill('https://play.google.com/store/apps/details?id=com.prax.app');
+  await page.getByTestId('app-url').fill('https://downloads.prax-e2e.com/app/prax.apk');
   await page.getByTestId('save-settings').click();
   await page.getByText('Configurações salvas').waitFor();
   await page.screenshot({ path: `${SHOTS}/12-admin-config.png` });
@@ -261,7 +262,8 @@ try {
   await page.getByRole('button', { name: 'Consultar' }).click();
   await page.getByTestId('result-approved_automatic').waitFor();
   const href = await page.getByTestId('download-app').getAttribute('href');
-  check('Download: botão aparece só após configurar o link no painel (HTTPS Play Store)', href === 'https://play.google.com/store/apps/details?id=com.prax.app', String(href));
+  check('Download: botão aparece só após configurar o link no painel (APK em domínio próprio)', href === 'https://downloads.prax-e2e.com/app/prax.apk', String(href));
+  check('Download: aviso de instalação de APK é exibido', await page.getByTestId('apk-hint').isVisible());
   check('Download: abre em nova aba com rel seguro', (await page.getByTestId('download-app').getAttribute('rel')) === 'noopener noreferrer');
 
   // ---------- Mobile ----------
@@ -382,9 +384,28 @@ try {
     const sbtn = m.getByTestId('submit-registration');
     check('Form mobile: botão de envio mostra a quantidade selecionada', (await sbtn.innerText()).includes('(2)'));
     check('Form mobile: sem rolagem horizontal no formulário', (await hOverflow(m)) <= 1);
-    await m.locator('input[type=checkbox]').last().check(); await sbtn.click();
-    await m.getByTestId('result-approved_automatic').waitFor();
+    await m.locator('input[type=checkbox]').last().check();
+    const t0 = Date.now(); await sbtn.click();
+    await m.getByTestId('result-analyzing').waitFor();
+    const s0 = Number(await m.getByTestId('analysis-seconds').innerText());
+    check('Análise: roleta de progresso aparece com contagem de ~30 s', s0 >= 28 && s0 <= 30, String(s0));
+    const clk = await m.getByTestId('analysis-clock').innerText();
+    check('Análise: relógio "Tempo restante: 00:SS" visível', /Tempo restante: 00:(29|30)/.test(clk), clk);
+    check('Análise: protocolo já visível durante a análise', /^PRX-/.test(await m.getByTestId('protocol').innerText()));
+    check('Análise: não mostra "aprovado" antes do tempo', (await m.getByTestId('result-approved_automatic').count()) === 0);
+    await m.screenshot({ path: `${SHOTS}/27-analise-mobile.png` });
+    await m.waitForTimeout(8000);
+    const s8 = Number(await m.getByTestId('analysis-seconds').innerText());
+    check('Análise: contagem regressiva diminui na tela (~22 s após 8 s)', s8 >= 20 && s8 <= 23, String(s8));
+    const ring = await m.getByTestId('analysis-ring').evaluate((e) => parseFloat(e.getAttribute('stroke-dashoffset')) / parseFloat(e.getAttribute('stroke-dasharray')));
+    check('Análise: anel de progresso avança (~25% após 8 s)', ring > 0.6 && ring < 0.85, String(ring.toFixed(2)));
+    await m.keyboard.press('Escape');
+    check('Análise: Esc não fecha a tela durante a análise', await m.getByTestId('result-analyzing').isVisible());
+    await m.getByTestId('result-approved_automatic').waitFor({ timeout: 40000 });
+    const secs = (Date.now() - t0) / 1000;
+    check('Análise: resultado aprovado só após ~30 s', secs >= 29 && secs <= 36, secs.toFixed(1) + 's');
     check('Form mobile: cadastro concluído com protocolo', /^PRX-/.test(await m.getByTestId('protocol').innerText()));
+    check('Form mobile: botão de download (APK) aparece após aprovado', (await m.getByTestId('download-app').getAttribute('href')) === 'https://downloads.prax-e2e.com/app/prax.apk');
     await m.screenshot({ path: `${SHOTS}/26-resultado-mobile.png` });
     await c.close();
   }

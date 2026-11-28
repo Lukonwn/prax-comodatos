@@ -2,6 +2,7 @@ import http from 'node:http';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
+import { config } from '../src/config';
 import { closePool, query } from '../src/database/pool';
 import { runMigrations } from '../src/database/migrate';
 import { bootstrapAdmin } from '../src/services/auth';
@@ -79,7 +80,7 @@ describe('rotas públicas', () => {
   });
   it('config pública: botão de download começa desativado, sem link', async () => {
     const r = await request(app).get('/api/config/public');
-    expect(r.body.appDownload).toEqual({ enabled: false, url: null });
+    expect(r.body.appDownload).toEqual({ enabled: false, url: null, kind: null });
   });
   it('catálogo vem do PostgreSQL com categorias', async () => {
     const r = await request(app).get('/api/equipment');
@@ -327,23 +328,40 @@ describe('painel administrativo', () => {
     expect(actions).toEqual(expect.arrayContaining(['registration.created', 'registration.approved_manual', 'registration.rejected', 'admin.login']));
   });
 
-  it('configurações: só HTTPS, domínio permitido, sem botão quebrado', async () => {
+  it('configurações: só HTTPS, sem botão quebrado, aceita APK em qualquer domínio público', async () => {
     const patch = (b: any) => agent.patch('/api/admin/settings').set('x-csrf-token', csrf).send(b);
     expect((await patch({ app_download_url: 'http://play.google.com/store/apps/details?id=x' })).status).toBe(400);
-    expect((await patch({ app_download_url: 'https://evil.example.com/app' })).status).toBe(400);
-    expect((await patch({ app_download_url: 'https://play.google.com.evil.com/x' })).status).toBe(400);
     expect((await patch({ app_download_url: 'javascript:alert(1)' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://user:pass@cdn.exemplo.com.br/prax.apk' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://192.168.0.10/prax.apk' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://localhost/prax.apk' })).status).toBe(400);
+    expect((await patch({ app_download_url: 'https://intranet/prax.apk' })).status).toBe(400);
     expect((await patch({ app_download_enabled: true })).status).toBe(400); // sem link
-    const ok = await patch({ app_download_url: 'https://play.google.com/store/apps/details?id=com.prax.app', app_download_enabled: true });
-    expect(ok.status).toBe(200);
-    const pub = await request(app).get('/api/config/public');
-    expect(pub.body.appDownload).toEqual({ enabled: true, url: 'https://play.google.com/store/apps/details?id=com.prax.app' });
+    const store = 'https://play.google.com/store/apps/details?id=com.prax.app';
+    expect((await patch({ app_download_url: store, app_download_enabled: true })).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.appDownload).toEqual({ enabled: true, url: store, kind: 'store' });
+    const apk = 'https://downloads.parceiro.com.br/apps/prax-1.0.apk';
+    expect((await patch({ app_download_url: apk })).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.appDownload).toEqual({ enabled: true, url: apk, kind: 'apk' });
+    const page = 'https://parceiro.com.br/baixar/prax';
+    expect((await patch({ app_download_url: page })).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.appDownload.kind).toBe('link');
     await patch({ app_download_enabled: false });
-    expect((await request(app).get('/api/config/public')).body.appDownload).toEqual({ enabled: false, url: null });
+    expect((await request(app).get('/api/config/public')).body.appDownload).toEqual({ enabled: false, url: null, kind: null });
     expect((await patch({ whatsapp_url: 'https://wa.me/5511999999999' })).status).toBe(200);
     expect((await request(app).get('/api/config/public')).body.whatsappUrl).toBe('https://wa.me/5511999999999');
     expect((await patch({ whatsapp_url: 'https://evil.com/x' })).status).toBe(400);
     expect((await patch({ nome_invalido: 'x' })).status).toBe(400);
+  });
+  it('com APP_DOWNLOAD_ALLOWED_HOSTS definida, só aceita os domínios da lista', async () => {
+    config.allowedAppHosts = ['downloads.parceiro.com.br'];
+    try {
+      const patch = (b: any) => agent.patch('/api/admin/settings').set('x-csrf-token', csrf).send(b);
+      expect((await patch({ app_download_url: 'https://outro.com.br/prax.apk' })).status).toBe(400);
+      expect((await patch({ app_download_url: 'https://downloads.parceiro.com.br/prax.apk' })).status).toBe(200);
+    } finally {
+      config.allowedAppHosts = [];
+    }
   });
 
   const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000001e221bc330000000049454e44ae426082', 'hex');

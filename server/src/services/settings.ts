@@ -9,7 +9,9 @@ export type Settings = Record<SettingKey, string>;
 
 const WHATSAPP_HOSTS = ['wa.me', 'api.whatsapp.com', 'web.whatsapp.com', 'whatsapp.com'];
 
-function parseHttps(value: string, allowedHosts: string[], label: string): string {
+const PRIVATE_HOST = /^(localhost|.*\.local|.*\.internal|.*\.localhost)$/i;
+
+function parseHttps(value: string, allowedHosts: string[] | null, label: string): string {
   let url: URL;
   try {
     url = new URL(value);
@@ -19,13 +21,26 @@ function parseHttps(value: string, allowedHosts: string[], label: string): strin
   if (url.protocol !== 'https:') throw new ApiError(400, 'invalid_url', `${label}: use somente HTTPS.`);
   if (url.username || url.password) throw new ApiError(400, 'invalid_url', `${label}: endereço inválido.`);
   const host = url.hostname.toLowerCase();
-  if (!allowedHosts.some((h) => host === h || host.endsWith(`.${h}`))) {
-    throw new ApiError(400, 'invalid_domain', `${label}: domínio não permitido (${allowedHosts.join(', ')}).`);
+  if (allowedHosts) {
+    if (!allowedHosts.some((h) => host === h || host.endsWith(`.${h}`))) {
+      throw new ApiError(400, 'invalid_domain', `${label}: domínio não permitido (${allowedHosts.join(', ')}).`);
+    }
+  } else if (!host.includes('.') || PRIVATE_HOST.test(host) || /^[\d.]+$/.test(host) || host.startsWith('[')) {
+    // Sem lista de domínios: aceita qualquer domínio público, mas nunca IP, localhost ou nome interno.
+    throw new ApiError(400, 'invalid_domain', `${label}: use um domínio público (não são aceitos IP, localhost ou endereços internos).`);
   }
   return url.toString();
 }
 
-export const validateAppDownloadUrl = (v: string) => parseHttps(v, config.allowedAppHosts, 'Link do aplicativo');
+export type AppLinkKind = 'store' | 'apk' | 'link';
+const STORE_HOSTS = ['play.google.com', 'apps.apple.com'];
+export function appLinkKind(url: string): AppLinkKind {
+  const u = new URL(url);
+  if (STORE_HOSTS.some((h) => u.hostname === h || u.hostname.endsWith(`.${h}`))) return 'store';
+  return /\.apk$/i.test(u.pathname) ? 'apk' : 'link';
+}
+
+export const validateAppDownloadUrl = (v: string) => parseHttps(v, config.allowedAppHosts.length ? config.allowedAppHosts : null, 'Link do aplicativo');
 export const validateWhatsappUrl = (v: string) => parseHttps(v, WHATSAPP_HOSTS, 'Link do WhatsApp');
 
 export const settingsPatchSchema = z
@@ -65,7 +80,7 @@ export async function getPublicConfig() {
   }
   return {
     businessName: s.business_name,
-    appDownload: { enabled: Boolean(downloadUrl), url: downloadUrl },
+    appDownload: { enabled: Boolean(downloadUrl), url: downloadUrl, kind: downloadUrl ? appLinkKind(downloadUrl) : null },
     whatsappUrl,
   };
 }

@@ -34,8 +34,8 @@ export function SettingsPage() {
         </section>
         <section className="card space-y-4 p-6">
           <h2 className="text-lg font-bold">Aplicativo (botão “Baixar aplicativo”)</h2>
-          <label className="block"><span className="field-label">Link da Play Store</span><input className="field" type="url" placeholder="https://play.google.com/store/apps/details?id=…" value={s.app_download_url} onChange={(e) => set('app_download_url', e.target.value)} data-testid="app-url" />
-            <span className="mt-1 block text-xs text-petroleo/55">Somente HTTPS e domínios permitidos (play.google.com, apps.apple.com).</span></label>
+          <label className="block"><span className="field-label">Link de download do aplicativo</span><input className="field" type="url" placeholder="https://seudominio.com.br/app/prax.apk" value={s.app_download_url} onChange={(e) => set('app_download_url', e.target.value)} data-testid="app-url" />
+            <span className="mt-1 block text-xs text-petroleo/55">Aceita Play Store ou o link direto de um arquivo APK hospedado em qualquer domínio público. Somente HTTPS (não são aceitos IP, localhost nem endereços internos).</span></label>
           <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="h-4 w-4 accent-[#C58B55]" checked={s.app_download_enabled === 'true'} onChange={(e) => set('app_download_enabled', String(e.target.checked))} data-testid="app-enabled" /> Exibir o botão na tela de aprovação</label>
         </section>
         <section className="card space-y-3 p-6">

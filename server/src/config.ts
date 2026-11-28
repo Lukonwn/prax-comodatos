@@ -25,7 +25,8 @@ export const config = {
   brasilApiBaseUrl: (process.env.BRASILAPI_BASE_URL ?? 'https://brasilapi.com.br').replace(/\/+$/, ''),
   brasilApiTimeoutMs: num(process.env.BRASILAPI_TIMEOUT_MS, 10000),
   sessionTtlHours: 8,
-  allowedAppHosts: (process.env.APP_DOWNLOAD_ALLOWED_HOSTS ?? 'play.google.com,apps.apple.com')
+  // Se APP_DOWNLOAD_ALLOWED_HOSTS estiver definida, o link do app só aceita esses domínios; senão, qualquer domínio HTTPS público (ex.: APK hospedado fora da Play Store).
+  allowedAppHosts: (process.env.APP_DOWNLOAD_ALLOWED_HOSTS ?? '')
     .split(',')
     .map((h) => h.trim().toLowerCase())
     .filter(Boolean),

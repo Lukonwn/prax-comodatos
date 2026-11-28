@@ -2,7 +2,7 @@ export type RegistrationStatus = 'approved_automatic' | 'pending_manual_review' 
 
 export interface PublicConfig {
   businessName: string;
-  appDownload: { enabled: boolean; url: string | null };
+  appDownload: { enabled: boolean; url: string | null; kind: 'store' | 'apk' | 'link' | null };
   whatsappUrl: string | null;
 }
 export interface Category { slug: string; label: string; group?: string }
