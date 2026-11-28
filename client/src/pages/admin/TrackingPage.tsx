@@ -103,9 +103,22 @@ export function TrackingPage() {
         ))}
       </section>
 
-      <section className="card mt-4 p-5">
+      <section className="card mt-4 space-y-4 p-5">
         <label className="flex cursor-pointer items-start gap-3 text-sm"><input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-[#C58B55]" checked={cfg.requireConsent} data-testid="require-consent" onChange={(e) => update((c) => { c.requireConsent = e.target.checked; return c; })} />
-          <span><b>Exigir consentimento de cookies (recomendado)</b><br /><span className="text-petroleo/65">Mostra um aviso ao visitante e só carrega os pixels depois do “Aceitar”. Desmarcar significa rastrear sem pedir autorização, o que pode contrariar a LGPD.</span></span></label>
+          <span><b>Exigir consentimento de cookies (recomendado)</b><br /><span className="text-petroleo/65">Mostra um aviso ao visitante e só envia dados aos pixels depois do “Aceitar”. Desmarcar significa rastrear sem pedir autorização, o que pode contrariar a LGPD.</span></span></label>
+        {cfg.requireConsent && (
+          <fieldset className="ml-8 space-y-3 border-l-2 border-cobre/40 pl-4" data-testid="consent-mode">
+            <legend className="mb-1 text-sm font-bold">Quando carregar os pixels?</legend>
+            {([['hold', 'Carregar já, bloqueados até o aceite (recomendado)', 'O script do pixel carrega na hora, mas não envia dados nem grava cookies até o visitante aceitar (modo de consentimento oficial da Meta e do TikTok). É o que permite o Pixel Helper e o “Testar eventos” detectarem o pixel. Observação: o navegador do visitante contata os servidores da Meta/TikTok ao baixar o script, mesmo antes do aceite.'],
+               ['after', 'Só carregar depois do aceite (mais restrito)', 'Nada é carregado nem contatado antes do “Aceitar”. Ferramentas de teste não detectam o pixel enquanto o aceite não for dado na janela de teste.']] as const).map(([v, t, d]) => (
+              <label key={v} className="flex cursor-pointer items-start gap-3 text-sm"><input type="radio" name="consentMode" className="mt-0.5 h-5 w-5 shrink-0 accent-[#C58B55]" checked={cfg.consentMode === v} data-testid={`consent-mode-${v}`} onChange={() => update((c) => { c.consentMode = v; return c; })} />
+                <span><b>{t}</b><br /><span className="text-petroleo/65">{d}</span></span></label>
+            ))}
+          </fieldset>
+        )}
+        <div className="rounded-xl bg-areia/60 p-4 text-sm leading-relaxed text-petroleo/80" data-testid="how-to-test">
+          <b>Como testar na Meta/TikTok:</b> no “Testar eventos”, informe o endereço do site. Na janela que abrir, <b>clique em “Aceitar”</b> no aviso de cookies; os eventos só são enviados depois disso. Se usar o Pixel Helper (extensão do Chrome), ele já detecta o pixel no modo “carregar já”. Use uma janela anônima para ver o aviso novamente.
+        </div>
       </section>
 
       <section className="mt-8">

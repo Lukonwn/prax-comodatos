@@ -325,9 +325,15 @@ try {
     const reqs = []; c.on('request', (r) => { if (/facebook|tiktok/.test(r.url())) reqs.push(r.url()); });
     const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message)); pg.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
     await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor();
-    check('Consentimento: banner aparece e nada é carregado antes da escolha', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0);
+    await pg.waitForTimeout(400);
+    const qBefore = await pg.evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.from(a)));
+    check('Detecção: antes do aceite o pixel da Meta JÁ está carregado (detectável pelo Pixel Helper / Testar eventos)', (await pg.evaluate(() => typeof window.fbq)) === 'function' && qBefore.some((a) => a[0] === 'init' && a[1] === '123456789012345') && reqs.some((u) => /fbevents\.js/.test(u)));
+    check('Detecção: antes do aceite o pixel do TikTok JÁ está carregado', reqs.some((u) => /analytics\.tiktok\.com\/i18n\/pixel\/events\.js\?sdkid=C1234567890ABCDEFGHI/.test(u)));
+    check('Consentimento: carregado, mas BLOQUEADO — Meta revoga o consentimento antes do init e não envia PageView/eventos', qBefore.findIndex((a) => a[0] === 'consent' && a[1] === 'revoke') >= 0 && qBefore.findIndex((a) => a[0] === 'consent') < qBefore.findIndex((a) => a[0] === 'init') && !qBefore.some((a) => a[0] === 'track' || a[0] === 'trackCustom'));
+    check('Consentimento: TikTok em espera (holdConsent) e sem eventos enviados', (await pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)).some((a) => a[0] === 'holdConsent'))) && !(await pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)).some((a) => a[0] === 'track'))));
     await pg.getByTestId('consent-deny').click(); await pg.getByTestId('hero-cta').click(); await pg.waitForTimeout(300);
-    check('Consentimento: ao recusar, nenhum pixel é carregado nem evento enviado', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0 && (await pg.evaluate(() => typeof window.ttq)) === 'undefined');
+    const qDeny = await pg.evaluate(() => (window.fbq?.queue ?? []).map((a) => Array.from(a)));
+    check('Consentimento: ao recusar, nenhum evento é enviado (cliques e abertura do formulário ignorados)', !qDeny.some((a) => a[0] === 'track' || a[0] === 'trackCustom' || (a[0] === 'consent' && a[1] === 'grant')) && !(await pg.evaluate(() => (window.ttq ?? []).filter((x) => Array.isArray(x)).some((a) => a[0] === 'track' || a[0] === 'grantConsent'))));
     await pg.keyboard.press('Escape'); await pg.reload(); await pg.waitForSelector('[data-testid=catalog] li');
     check('Consentimento: a recusa fica salva (sem banner após recarregar)', (await pg.getByTestId('consent-banner').count()) === 0);
     await pg.getByRole('button', { name: 'Preferências de cookies' }).click();
@@ -341,7 +347,9 @@ try {
     const pg = await c.newPage(); const errs = []; pg.on('pageerror', (e) => errs.push(e.message)); pg.on('console', (m) => m.type() === 'error' && errs.push(m.text()));
     await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor();
     await pg.getByTestId('consent-accept').click(); await pg.waitForFunction(() => window.fbq && window.ttq);
+    await pg.waitForFunction(() => (window.fbq.queue ?? []).some((a) => a[0] === 'consent' && a[1] === 'grant'));
     let q = await fb(pg);
+    check('Consentimento: ao aceitar, Meta recebe grant e envia o PageView; TikTok libera (grantConsent)', q.findIndex((a) => a[0] === 'consent' && a[1] === 'grant') < q.findIndex((a) => a[0] === 'track' && a[1] === 'PageView') && (await tt(pg)).some((a) => a[0] === 'grantConsent'));
     check('Pixels: Meta inicializa com o ID configurado e envia PageView', q.some((a) => a[0] === 'init' && a[1] === '123456789012345') && q.some((a) => a[0] === 'track' && a[1] === 'PageView'));
     check('Pixels: TikTok inicializa e envia page', (await tt(pg)).some((a) => a[0] === 'page'));
     check('Segurança: o código colado NÃO é executado nem inserido no site', await pg.evaluate(() => window.__SNIPPET_RAN === undefined && ![...document.scripts].some((x) => x.textContent.includes('evil.example.com'))));
@@ -388,6 +396,23 @@ try {
     await pg.screenshot({ path: `${SHOTS}/41-consentimento-mobile.png` });
     await c.close();
   }
+  // — modo restrito ("só depois do aceite"): nada carrega antes
+  await page.goto(`${BASE}/admin/pixels`); await page.getByTestId('consent-mode-after').waitFor();
+  check('Pixels: painel explica como testar na Meta/TikTok', /clique em “Aceitar”|clique em "Aceitar"/i.test(await page.getByTestId('how-to-test').innerText()));
+  await page.getByTestId('consent-mode-after').check(); await page.getByTestId('save-tracking').click();
+  await page.waitForFunction(() => /Configuração salva/.test(document.querySelector('[data-testid=tracking-msg]')?.textContent ?? ''));
+  {
+    const c = await browser.newContext({ viewport: { width: 1280, height: 800 } }); await stubPixels(c);
+    const reqs = []; c.on('request', (r) => { if (/facebook|tiktok/.test(r.url())) reqs.push(r.url()); });
+    const pg = await c.newPage(); await pg.goto(BASE); await pg.getByTestId('consent-banner').waitFor(); await pg.waitForTimeout(400);
+    check('Modo restrito: antes do aceite nada é carregado nem contatado', (await pg.evaluate(() => typeof window.fbq)) === 'undefined' && reqs.length === 0);
+    await pg.getByTestId('consent-accept').click(); await pg.waitForFunction(() => window.fbq && window.ttq);
+    const q2 = await fb(pg);
+    check('Modo restrito: após o aceite carrega e envia o PageView', q2.some((a) => a[0] === 'track' && a[1] === 'PageView') && !q2.some((a) => a[0] === 'consent'));
+    await c.close();
+  }
+  await page.getByTestId('consent-mode-hold').check(); await page.getByTestId('save-tracking').click();
+  await page.waitForFunction(() => /Configuração salva/.test(document.querySelector('[data-testid=tracking-msg]')?.textContent ?? ''));
 
   // ---------- Matriz de larguras (mobile first) ----------
   const hOverflow = (pg) => pg.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

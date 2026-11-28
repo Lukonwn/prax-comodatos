@@ -10,13 +10,15 @@ const code = z.string().max(20000, 'Código muito longo').default('');
 
 export const trackingSchema = z.object({
   requireConsent: z.boolean(),
+  /** 'hold': carrega os pixels já, mas bloqueados (sem enviar dados nem cookies) até o aceite. 'after': só carrega depois do aceite. */
+  consentMode: z.enum(['hold', 'after']).default('hold'),
   meta: z.object({ enabled: z.boolean(), pixelId: z.string().trim().regex(/^\d{8,20}$/, 'ID do Pixel da Meta inválido (somente números, 8 a 20 dígitos)').or(z.literal('')), code }),
   tiktok: z.object({ enabled: z.boolean(), pixelId: z.string().trim().regex(/^[A-Za-z0-9]{8,32}$/, 'ID do Pixel do TikTok inválido (letras e números, 8 a 32 caracteres)').or(z.literal('')), code }),
   triggers: z.record(z.string(), z.object({ enabled: z.boolean(), meta: eventName, tiktok: eventName })),
 });
 export type TrackingConfig = z.infer<typeof trackingSchema>;
 
-export const DEFAULT_TRACKING: TrackingConfig = { requireConsent: true, meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} };
+export const DEFAULT_TRACKING: TrackingConfig = { requireConsent: true, consentMode: 'hold', meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} };
 
 export async function getTracking(): Promise<TrackingConfig> {
   const { rows } = await query<{ value: string }>('SELECT value FROM settings WHERE key = $1', [KEY]);
@@ -110,5 +112,5 @@ export async function getPublicTracking() {
     if (tiktok && t.tiktok) e.tiktok = t.tiktok;
     if (e.meta || e.tiktok) triggers[k] = e;
   }
-  return { requireConsent: c.requireConsent, meta, tiktok, triggers };
+  return { requireConsent: c.requireConsent, consentMode: c.consentMode, meta, tiktok, triggers };
 }

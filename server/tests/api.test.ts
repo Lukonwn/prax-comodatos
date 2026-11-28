@@ -419,7 +419,7 @@ describe('painel administrativo', () => {
   });
   it('pixels de anúncios: validação, gravação, filtro público e auditoria', async () => {
     const put = (b: any) => agent.put('/api/admin/tracking').set('x-csrf-token', csrf).send(b);
-    const base = { requireConsent: true, meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} };
+    const base = { requireConsent: true, consentMode: 'hold', meta: { enabled: false, pixelId: '', code: '' }, tiktok: { enabled: false, pixelId: '', code: '' }, triggers: {} };
     expect((await request(app).get('/api/admin/tracking')).status).toBe(401);
     expect((await agent.put('/api/admin/tracking').send(base)).status).toBe(403); // sem CSRF
     const info = await agent.get('/api/admin/tracking');
@@ -445,6 +445,11 @@ describe('painel administrativo', () => {
     expect(pub.tiktok).toBeNull(); // plataforma desligada: não aparece nem seus eventos
     expect(pub.triggers).toEqual({ form_submit_success: { meta: 'Lead' }, cta_hero: { meta: 'Contact' } }); // cta_final desligado; result_approved só tinha TikTok
     expect(pub.requireConsent).toBe(true);
+    expect(pub.consentMode).toBe('hold'); // padrão: pixel carrega bloqueado até o aceite
+    expect((await put({ ...cfg, consentMode: 'banana' })).status).toBe(400);
+    expect((await put({ ...cfg, consentMode: 'after' })).status).toBe(200);
+    expect((await request(app).get('/api/config/public')).body.tracking.consentMode).toBe('after');
+    expect((await put(cfg)).status).toBe(200);
     expect(JSON.stringify(pub)).not.toContain('C1234567890ABCDEFGHI');
     // liga TikTok e desliga consentimento
     expect((await put({ ...cfg, requireConsent: false, tiktok: { enabled: true, pixelId: 'C1234567890ABCDEFGHI', code: '' } })).status).toBe(200);

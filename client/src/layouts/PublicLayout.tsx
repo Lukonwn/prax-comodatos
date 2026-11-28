@@ -8,7 +8,7 @@ import { useRegistration } from '../components/registration/RegistrationContext'
 import { usePublicConfig } from '../contexts/ConfigContext';
 import { useScrollSpy } from '../hooks/useScrollSpy';
 import { ConsentBanner } from '../components/ConsentBanner';
-import { initPixels, installClickTracking, setConsent, trackPageView, trackingActive, useConsent } from '../services/tracking';
+import { applyConsent, initPixels, installClickTracking, setConsent, trackPageView, trackingActive, useConsent } from '../services/tracking';
 
 export function PublicLayout() {
   const { open } = useRegistration();
@@ -24,9 +24,12 @@ export function PublicLayout() {
 
   const consent = useConsent();
   const tracking = cfg.tracking;
-  const allowed = trackingActive(tracking) && (!tracking!.requireConsent || consent === 'granted');
+  const hasPixels = trackingActive(tracking);
+  const allowed = hasPixels && (!tracking!.requireConsent || consent === 'granted'); // pode enviar eventos
+  const canLoad = hasPixels && (allowed || tracking!.consentMode === 'hold'); // pode carregar o script (em modo bloqueado, sem enviar dados)
   useEffect(() => { installClickTracking(); }, []);
-  useEffect(() => { if (allowed && tracking) initPixels(tracking); }, [allowed, tracking]);
+  useEffect(() => { if (canLoad && tracking) initPixels(tracking, { hold: !allowed }); }, [canLoad, tracking]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (canLoad) applyConsent(allowed); }, [allowed, canLoad]);
   const first = useRef(true);
   useEffect(() => { if (first.current) { first.current = false; return; } if (allowed) trackPageView(); }, [loc.pathname]); // eslint-disable-line react-hooks/exhaustive-deps
 

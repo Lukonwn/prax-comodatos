@@ -1,6 +1,6 @@
 export type RegistrationStatus = 'approved_automatic' | 'pending_manual_review' | 'approved_manual' | 'rejected';
 
-export interface PublicTracking { requireConsent: boolean; meta: { pixelId: string } | null; tiktok: { pixelId: string } | null; triggers: Record<string, { meta?: string; tiktok?: string }> }
+export interface PublicTracking { requireConsent: boolean; consentMode: 'hold' | 'after'; meta: { pixelId: string } | null; tiktok: { pixelId: string } | null; triggers: Record<string, { meta?: string; tiktok?: string }> }
 export interface PublicConfig {
   tracking: PublicTracking | null;
   businessName: string;
@@ -42,6 +42,7 @@ export interface AuditItem {
 export interface TrackingTriggerInfo { key: string; label: string; group: string; hint?: string; suggest?: { meta: string; tiktok: string } }
 export interface TrackingAdminConfig {
   requireConsent: boolean;
+  consentMode: 'hold' | 'after';
   meta: { enabled: boolean; pixelId: string; code: string };
   tiktok: { enabled: boolean; pixelId: string; code: string };
   triggers: Record<string, { enabled: boolean; meta: string; tiktok: string }>;
